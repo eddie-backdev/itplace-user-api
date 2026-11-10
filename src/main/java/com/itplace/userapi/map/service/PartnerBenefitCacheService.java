@@ -197,7 +197,7 @@ public class PartnerBenefitCacheService {
                 directRepository.findRowsByPartnerIds(partnerIds)));
     }
 
-    private Map<Long, List<BenefitCacheDto>> assembleDirectRows(
+    Map<Long, List<BenefitCacheDto>> assembleDirectRows(
             List<Long> partnerIds, List<PartnerBenefitDirectRow> rows
     ) {
         Map<Long, DirectBenefit> benefits = new LinkedHashMap<>();

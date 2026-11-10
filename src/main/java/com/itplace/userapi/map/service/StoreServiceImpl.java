@@ -59,6 +59,8 @@ public class StoreServiceImpl implements StoreService {
     private String searchProvider = "elasticsearch";
     @Value("${app.map.store-preview-benefit-read-mode:separate}")
     private String storePreviewBenefitReadMode = "separate";
+    @Value("${app.map.store-preview-single-query-enabled:false}")
+    private boolean storePreviewSingleQueryEnabled;
 
     @Value("${app.search.provider:elasticsearch}")
     public void setSearchProvider(String provider) {
@@ -279,6 +281,12 @@ public class StoreServiceImpl implements StoreService {
         double centerLat = (normalizedMinLat + normalizedMaxLat) / 2;
         double centerLng = (normalizedMinLng + normalizedMaxLng) / 2;
 
+        if (storePreviewSingleQueryEnabled) {
+            StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewsInViewSingleQuery(
+                    normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                    centerLat, centerLng, normalizeCategory(category), normalizeMapInViewPreviewLimit(limit));
+            return toPreviewBatch(lookup.previews(), lookup.benefitsByPartner());
+        }
         if (usesJoinedPreviewRead()) {
             StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewsInViewWithBenefits(
                     normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,

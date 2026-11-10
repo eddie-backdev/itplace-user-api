@@ -2,6 +2,7 @@ package com.itplace.userapi.map.service;
 
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.repository.StoreRepository;
+import com.itplace.userapi.map.repository.StorePreviewSingleQueryRepository;
 import com.itplace.userapi.map.repository.projection.StorePreviewProjection;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -18,6 +19,7 @@ public class StorePreviewQueryService {
     private final StoreRepository storeRepository;
     private final EntityManager entityManager;
     private final PartnerBenefitCacheService partnerBenefitCacheService;
+    private final StorePreviewSingleQueryRepository singleQueryRepository;
 
     @Transactional(readOnly = true, timeout = 5)
     public List<Long> searchEligibleNearbyStoreIds(double lng, double lat, String category, String keyword) {
@@ -53,6 +55,19 @@ public class StorePreviewQueryService {
                         category,
                         limit
                 ));
+    }
+
+    @Transactional(readOnly = true, timeout = 5)
+    public StorePreviewLookup findStorePreviewsInViewSingleQuery(
+            double minLat, double maxLat, double minLng, double maxLng,
+            double centerLat, double centerLng, String category, int limit
+    ) {
+        StorePreviewSingleQueryRepository.RawLookup rows = singleQueryRepository.findInView(
+                minLat, maxLat, minLng, maxLng, centerLat, centerLng, category, limit);
+        List<StorePreviewProjection> previews = mapRows(rows.stores());
+        List<Long> partnerIds = previews.stream().map(StorePreviewProjection::getPartnerId).distinct().toList();
+        return new StorePreviewLookup(previews,
+                partnerBenefitCacheService.assembleDirectRows(partnerIds, rows.benefits()));
     }
 
     @Transactional(readOnly = true, timeout = 5)

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.itplace.userapi.map.repository.StoreRepository;
+import com.itplace.userapi.map.repository.StorePreviewSingleQueryRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -75,7 +76,7 @@ class StoreClusterQueryTransactionTest {
                     when(repository.searchEligibleNearbyStoreIds(127.0, 37.5, null, "GS25"))
                             .thenAnswer(observeQuery);
                     StorePreviewQueryService service = new StorePreviewQueryService(
-                            repository, entityManager, mock(PartnerBenefitCacheService.class));
+                            repository, entityManager, mock(PartnerBenefitCacheService.class), mock(StorePreviewSingleQueryRepository.class));
                     query = () -> transaction.executeWithoutResult(status ->
                             assertThat(service.searchEligibleNearbyStoreIds(127.0, 37.5, null, "GS25")).isEmpty());
                 } else {

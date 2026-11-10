@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.repository.StoreRepository;
+import com.itplace.userapi.map.repository.StorePreviewSingleQueryRepository;
 import com.itplace.userapi.map.repository.projection.StorePreviewProjection;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Method;
@@ -30,6 +31,9 @@ class StorePreviewQueryServiceTest {
 
     @Mock
     private PartnerBenefitCacheService partnerBenefitCacheService;
+
+    @Mock
+    private StorePreviewSingleQueryRepository singleQueryRepository;
 
     @InjectMocks
     private StorePreviewQueryService queryService;
@@ -62,6 +66,25 @@ class StorePreviewQueryServiceTest {
         verify(storeRepository).findStorePreviewsInView(
                 37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300
         );
+    }
+
+    @Test
+    void singleQueryMapsDetachedStoresAndReusesOnlyPureAssembler() {
+        Object[] store = previewRow(1L, 10L, "GS25 매장");
+        var rows = new StorePreviewSingleQueryRepository.RawLookup(List.<Object[]>of(store), List.of());
+        when(singleQueryRepository.findInView(1, 2, 3, 4, 1.5, 3.5, null, 50)).thenReturn(rows);
+        when(partnerBenefitCacheService.assembleDirectRows(List.of(10L), List.of()))
+                .thenReturn(Map.of(10L, List.of()));
+
+        var result = queryService.findStorePreviewsInViewSingleQuery(1, 2, 3, 4, 1.5, 3.5, null, 50);
+
+        store[2] = "changed";
+        assertThat(result.previews()).singleElement().satisfies(row ->
+                assertThat(row.getStoreName()).isEqualTo("GS25 매장"));
+        assertThat(result.benefitsByPartner()).containsOnlyKeys(10L);
+        verify(partnerBenefitCacheService).assembleDirectRows(List.of(10L), List.of());
+        org.mockito.Mockito.verifyNoMoreInteractions(partnerBenefitCacheService);
+        org.mockito.Mockito.verifyNoInteractions(storeRepository, entityManager);
     }
 
     @Test
@@ -112,6 +135,8 @@ class StorePreviewQueryServiceTest {
 
     @Test
     void joinedTransactionMethodsRequireSameReadOnlyTransaction() throws Exception {
+        assertReadOnlyTransaction("findStorePreviewsInViewSingleQuery",
+                double.class, double.class, double.class, double.class, double.class, double.class, String.class, int.class);
         assertReadOnlyTransaction("findStorePreviewsInViewWithBenefits",
                 double.class, double.class, double.class, double.class, double.class, double.class, String.class, int.class);
         assertReadOnlyTransaction("findStorePreviewPageInViewWithBenefits",

@@ -16,6 +16,7 @@ import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
 import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRepository;
 import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRow;
 import com.itplace.userapi.map.repository.StoreRepository;
+import com.itplace.userapi.map.repository.StorePreviewSingleQueryRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.InvocationTargetException;
@@ -93,7 +94,7 @@ class StorePreviewJoinedReadTransactionTest {
         benefitTarget = spy(new PartnerBenefitCacheService(legacyBenefits, legacyPolicies, legacyTiers,
                 cacheManager, redis, statistics, transactions, direct));
         benefits = transactionalProxy(benefitTarget, transactions);
-        service = transactionalProxy(new StorePreviewQueryService(stores, entityManager, benefits), transactions);
+        service = transactionalProxy(new StorePreviewQueryService(stores, entityManager, benefits, mock(StorePreviewSingleQueryRepository.class)), transactions);
         dataSource.reset();
     }
 
