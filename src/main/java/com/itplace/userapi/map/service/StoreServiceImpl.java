@@ -57,6 +57,8 @@ public class StoreServiceImpl implements StoreService {
     private final MapClusterSnapshotCache mapClusterSnapshotCache;
     private final StorePreviewQueryService storePreviewQueryService;
     private String searchProvider = "elasticsearch";
+    @Value("${app.map.store-preview-benefit-read-mode:separate}")
+    private String storePreviewBenefitReadMode = "separate";
 
     @Value("${app.search.provider:elasticsearch}")
     public void setSearchProvider(String provider) {
@@ -226,21 +228,31 @@ public class StoreServiceImpl implements StoreService {
         double centerLng = (normalizedMinLng + normalizedMaxLng) / 2;
         String normalizedCategory = normalizeCategory(category);
 
-        List<StorePreviewProjection> previews = storePreviewQueryService.findStorePreviewsInView(
-                normalizedMinLat,
-                normalizedMaxLat,
-                normalizedMinLng,
-                normalizedMaxLng,
-                centerLat,
-                centerLng,
-                normalizedCategory,
-                normalizeMapInViewPreviewLimit(limit)
-        );
+        List<StorePreviewProjection> previews;
+        Map<Long, List<BenefitCacheDto>> joinedBenefits = null;
+        if (includeBenefits && usesJoinedPreviewRead()) {
+            StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewsInViewWithBenefits(
+                    normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                    centerLat, centerLng, normalizedCategory, normalizeMapInViewPreviewLimit(limit));
+            previews = lookup.previews();
+            joinedBenefits = lookup.benefitsByPartner();
+        } else {
+            previews = storePreviewQueryService.findStorePreviewsInView(
+                    normalizedMinLat,
+                    normalizedMaxLat,
+                    normalizedMinLng,
+                    normalizedMaxLng,
+                    centerLat,
+                    centerLng,
+                    normalizedCategory,
+                    normalizeMapInViewPreviewLimit(limit)
+            );
+        }
         if (previews.isEmpty()) {
             return Collections.emptyList();
         }
 
-        return toMapStorePreviewResponsesFromProjection(previews, userLat, userLng, includeBenefits).stream()
+        return toMapStorePreviewResponsesFromProjection(previews, userLat, userLng, includeBenefits, joinedBenefits).stream()
                 .sorted(Comparator.comparing(MapStorePreviewResponse::getDistance))
                 .toList();
     }
@@ -248,6 +260,12 @@ public class StoreServiceImpl implements StoreService {
     private int normalizeMapInViewPreviewLimit(int requestedLimit) {
         int effectiveLimit = requestedLimit > 0 ? requestedLimit : DEFAULT_MAP_IN_VIEW_PREVIEW_LIMIT;
         return Math.min(effectiveLimit, MAX_MAP_IN_VIEW_PREVIEW_LIMIT);
+    }
+
+    private boolean usesJoinedPreviewRead() {
+        if ("joined-read".equalsIgnoreCase(storePreviewBenefitReadMode)) return true;
+        if ("separate".equalsIgnoreCase(storePreviewBenefitReadMode)) return false;
+        throw new IllegalStateException("app.map.store-preview-benefit-read-mode must be separate or joined-read");
     }
 
     @Override
@@ -261,6 +279,12 @@ public class StoreServiceImpl implements StoreService {
         double centerLat = (normalizedMinLat + normalizedMaxLat) / 2;
         double centerLng = (normalizedMinLng + normalizedMaxLng) / 2;
 
+        if (usesJoinedPreviewRead()) {
+            StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewsInViewWithBenefits(
+                    normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                    centerLat, centerLng, normalizeCategory(category), normalizeMapInViewPreviewLimit(limit));
+            return toPreviewBatch(lookup.previews(), lookup.benefitsByPartner());
+        }
         List<StorePreviewProjection> matchedPreviews = storePreviewQueryService.findStorePreviewsInView(
                         normalizedMinLat,
                         normalizedMaxLat,
@@ -283,6 +307,12 @@ public class StoreServiceImpl implements StoreService {
         double normalizedMaxLat = Math.max(minLat, maxLat);
         double normalizedMinLng = Math.min(minLng, maxLng);
         double normalizedMaxLng = Math.max(minLng, maxLng);
+        if (usesJoinedPreviewRead()) {
+            StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewPageInViewWithBenefits(
+                    normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                    normalizeCategory(category), afterStoreId, pageSize);
+            return toPreviewPage(lookup.previews(), pageSize, 0, 0, false, lookup.benefitsByPartner());
+        }
         List<StorePreviewProjection> rows = storePreviewQueryService.findStorePreviewPageInView(
                 normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
                 normalizeCategory(category), afterStoreId, pageSize + 1);
@@ -294,6 +324,11 @@ public class StoreServiceImpl implements StoreService {
     public MapStorePreviewPageResponse findNearbyPreviewPage(double lat, double lng, double radiusMeters,
                                                               String category, double userLat, double userLng,
                                                               int pageSize, long afterStoreId) {
+        if (usesJoinedPreviewRead()) {
+            StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findNearbyStorePreviewPageWithBenefits(
+                    normalizeCategory(category), lat, lng, radiusMeters, afterStoreId, pageSize);
+            return toPreviewPage(lookup.previews(), pageSize, userLat, userLng, true, lookup.benefitsByPartner());
+        }
         List<StorePreviewProjection> rows = storePreviewQueryService.findNearbyStorePreviewPage(
                 normalizeCategory(category), lat, lng, radiusMeters, afterStoreId, pageSize + 1);
         return toPreviewPage(rows, pageSize, userLat, userLng, true);
@@ -301,9 +336,17 @@ public class StoreServiceImpl implements StoreService {
 
     private MapStorePreviewPageResponse toPreviewPage(List<StorePreviewProjection> rows, int pageSize,
                                                        double userLat, double userLng, boolean includeDistance) {
+        return toPreviewPage(rows, pageSize, userLat, userLng, includeDistance, null);
+    }
+
+    private MapStorePreviewPageResponse toPreviewPage(List<StorePreviewProjection> rows, int pageSize,
+                                                       double userLat, double userLng, boolean includeDistance,
+                                                       Map<Long, List<BenefitCacheDto>> preparedBenefits) {
         boolean hasMore = rows.size() > pageSize;
         List<StorePreviewProjection> included = hasMore ? rows.subList(0, pageSize) : rows;
-        MapStorePreviewBatchResponse batch = toPreviewBatch(included, userLat, userLng, includeDistance);
+        MapStorePreviewBatchResponse batch = preparedBenefits == null
+                ? toPreviewBatch(included, userLat, userLng, includeDistance)
+                : toPreviewBatch(included, preparedBenefits, userLat, userLng, includeDistance);
         Long nextCursor = hasMore && !included.isEmpty()
                 ? included.get(included.size() - 1).getStoreId() : null;
         return MapStorePreviewPageResponse.builder()
@@ -312,6 +355,12 @@ public class StoreServiceImpl implements StoreService {
 
     private MapStorePreviewBatchResponse toPreviewBatch(List<StorePreviewProjection> matchedPreviews) {
         return toPreviewBatch(matchedPreviews, 0, 0, false);
+    }
+
+    private MapStorePreviewBatchResponse toPreviewBatch(
+            List<StorePreviewProjection> matchedPreviews, Map<Long, List<BenefitCacheDto>> preparedBenefits
+    ) {
+        return toPreviewBatch(matchedPreviews, preparedBenefits, 0, 0, false);
     }
 
     private MapStorePreviewBatchResponse toPreviewBatch(List<StorePreviewProjection> matchedPreviews,
@@ -324,6 +373,17 @@ public class StoreServiceImpl implements StoreService {
                         .distinct()
                         .toList()
         );
+        return toPreviewBatch(matchedPreviews, benefitsByPartner, userLat, userLng, includeDistance);
+    }
+
+    private MapStorePreviewBatchResponse toPreviewBatch(
+            List<StorePreviewProjection> matchedPreviews,
+            Map<Long, List<BenefitCacheDto>> benefitsByPartner,
+            double userLat,
+            double userLng,
+            boolean includeDistance
+    ) {
+        if (matchedPreviews.isEmpty()) return emptyPreviewBatch();
 
         Map<Long, PreviewBenefits> previewBenefits = preparePreviewBenefits(benefitsByPartner);
         Map<Long, MapStorePreviewBatchResponse.PartnerPreview> partnersById = new LinkedHashMap<>();
@@ -847,13 +907,20 @@ public class StoreServiceImpl implements StoreService {
     private List<MapStorePreviewResponse> toMapStorePreviewResponsesFromProjection(List<StorePreviewProjection> previews,
                                                                                    double userLat, double userLng,
                                                                                    boolean includeBenefits) {
+        return toMapStorePreviewResponsesFromProjection(previews, userLat, userLng, includeBenefits, null);
+    }
+
+    private List<MapStorePreviewResponse> toMapStorePreviewResponsesFromProjection(
+            List<StorePreviewProjection> previews, double userLat, double userLng, boolean includeBenefits,
+            Map<Long, List<BenefitCacheDto>> preparedBenefits
+    ) {
         List<StorePreviewProjection> matchedPreviews = previews;
         if (matchedPreviews.isEmpty()) {
             return Collections.emptyList();
         }
 
         Map<Long, List<BenefitCacheDto>> partnerToBenefitsMap = includeBenefits
-                ? partnerBenefitCacheService.getBenefitsBatch(matchedPreviews.stream()
+                ? preparedBenefits != null ? preparedBenefits : partnerBenefitCacheService.getBenefitsBatch(matchedPreviews.stream()
                         .map(StorePreviewProjection::getPartnerId)
                         .filter(Objects::nonNull)
                         .distinct()

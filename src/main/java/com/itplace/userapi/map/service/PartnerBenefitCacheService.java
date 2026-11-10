@@ -126,6 +126,17 @@ public class PartnerBenefitCacheService {
         return result;
     }
 
+    /** Reads the direct batch within the caller's existing replica-routed read transaction. */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Map<Long, List<BenefitCacheDto>> getBenefitsBatchInCurrentReadOnlyTransaction(List<Long> partnerIds) {
+        if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException("혜택 조회는 기존 read-only 트랜잭션 안에서만 실행할 수 있습니다.");
+        }
+        List<Long> uniqueIds = partnerIds.stream().distinct().toList();
+        if (uniqueIds.isEmpty()) return Map.of();
+        return assembleDirectRows(uniqueIds, directRepository.findRowsByPartnerIds(uniqueIds));
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<BenefitCacheDto> getBenefits(Long partnerId) {
         return getBenefitsBatch(List.of(partnerId)).get(partnerId);

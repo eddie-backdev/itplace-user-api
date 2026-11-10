@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.repository.StoreRepository;
 import com.itplace.userapi.map.repository.projection.StorePreviewProjection;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,6 +27,9 @@ class StorePreviewQueryServiceTest {
 
     @Mock
     private EntityManager entityManager;
+
+    @Mock
+    private PartnerBenefitCacheService partnerBenefitCacheService;
 
     @InjectMocks
     private StorePreviewQueryService queryService;
@@ -57,6 +62,79 @@ class StorePreviewQueryServiceTest {
         verify(storeRepository).findStorePreviewsInView(
                 37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300
         );
+    }
+
+    @Test
+    void joinedViewportQueryLoadsBenefitsForDistinctSelectedPartnersInsideQueryBoundary() {
+        Object[] first = previewRow(1L, 10L, "GS25 첫 매장");
+        Object[] second = previewRow(2L, 10L, "GS25 둘째 매장");
+        when(storeRepository.findStorePreviewsInView(1, 2, 3, 4, 1.5, 3.5, null, 50))
+                .thenReturn(List.<Object[]>of(first, second));
+        when(partnerBenefitCacheService.getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L)))
+                .thenReturn(Map.of(10L, List.of(new BenefitCacheDto(100L, "혜택", List.of()))));
+
+        StorePreviewQueryService.StorePreviewLookup lookup = queryService.findStorePreviewsInViewWithBenefits(
+                1, 2, 3, 4, 1.5, 3.5, null, 50);
+
+        assertThat(lookup.previews()).extracting(StorePreviewProjection::getStoreId).containsExactly(1L, 2L);
+        assertThat(lookup.benefitsByPartner()).containsOnlyKeys(10L);
+        verify(partnerBenefitCacheService).getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L));
+    }
+
+    @Test
+    void joinedViewportPageKeepsSentinelRowButExcludesItFromBenefitBatch() {
+        when(storeRepository.findStorePreviewPageInView(1, 2, 3, 4, null, 40L, 2))
+                .thenReturn(List.<Object[]>of(previewRow(41L, 10L, "visible"), previewRow(42L, 20L, "sentinel")));
+        when(partnerBenefitCacheService.getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L)))
+                .thenReturn(Map.of());
+
+        StorePreviewQueryService.StorePreviewLookup lookup = queryService.findStorePreviewPageInViewWithBenefits(
+                1, 2, 3, 4, null, 40L, 1);
+
+        assertThat(lookup.previews()).extracting(StorePreviewProjection::getStoreId).containsExactly(41L, 42L);
+        verify(storeRepository).findStorePreviewPageInView(1, 2, 3, 4, null, 40L, 2);
+        verify(partnerBenefitCacheService).getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L));
+    }
+
+    @Test
+    void joinedNearbyPageExcludesSentinelPartnerFromBenefitBatch() {
+        when(storeRepository.findNearbyStorePreviewPage("식당", 37.5, 127.0, 1000, 40L, 2))
+                .thenReturn(List.<Object[]>of(previewRow(41L, 10L, "visible"), previewRow(42L, 20L, "sentinel")));
+        when(partnerBenefitCacheService.getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L)))
+                .thenReturn(Map.of());
+
+        StorePreviewQueryService.StorePreviewLookup lookup = queryService.findNearbyStorePreviewPageWithBenefits(
+                "식당", 37.5, 127.0, 1000, 40L, 1);
+
+        assertThat(lookup.previews()).extracting(StorePreviewProjection::getStoreId).containsExactly(41L, 42L);
+        verify(partnerBenefitCacheService).getBenefitsBatchInCurrentReadOnlyTransaction(List.of(10L));
+    }
+
+    @Test
+    void joinedTransactionMethodsRequireSameReadOnlyTransaction() throws Exception {
+        assertReadOnlyTransaction("findStorePreviewsInViewWithBenefits",
+                double.class, double.class, double.class, double.class, double.class, double.class, String.class, int.class);
+        assertReadOnlyTransaction("findStorePreviewPageInViewWithBenefits",
+                double.class, double.class, double.class, double.class, String.class, long.class, int.class);
+        assertReadOnlyTransaction("findNearbyStorePreviewPageWithBenefits",
+                String.class, double.class, double.class, double.class, long.class, int.class);
+        Transactional access = PartnerBenefitCacheService.class.getMethod(
+                "getBenefitsBatchInCurrentReadOnlyTransaction", List.class).getAnnotation(Transactional.class);
+        assertThat(access.propagation()).isEqualTo(Propagation.MANDATORY);
+        assertThat(access.readOnly()).isTrue();
+    }
+
+    private void assertReadOnlyTransaction(String method, Class<?>... params) throws Exception {
+        Transactional transaction = StorePreviewQueryService.class.getMethod(method, params)
+                .getAnnotation(Transactional.class);
+        assertThat(transaction.readOnly()).isTrue();
+        assertThat(transaction.timeout()).isEqualTo(5);
+        assertThat(transaction.propagation()).isEqualTo(Propagation.REQUIRED);
+    }
+
+    private static Object[] previewRow(Long storeId, Long partnerId, String name) {
+        return new Object[]{storeId, partnerId, name, "편의점", "GS25", "생활/편의", null,
+                37.501, 127.001, null, null, null, null, true};
     }
 
     @Test

@@ -42,6 +42,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class StoreServiceImplTest {
@@ -589,9 +590,59 @@ class StoreServiceImplTest {
         verify(storeRepository, never()).findAllByStoreIdInWithPartner(anyList());
     }
 
+    @Test
+    void joinedReadViewportBatchUsesPreparedBenefitsWithoutSeparateLoader() {
+        ReflectionTestUtils.setField(storeService, "storePreviewBenefitReadMode", "joined-read");
+        StorePreviewProjection preview = preview(
+                1L, 10L, "GS25 매장", "GS25", "생활/편의", null,
+                37.501, 127.001, null, null, null, null, true);
+        var lookup = new StorePreviewQueryService.StorePreviewLookup(
+                List.of(preview), Map.of(10L, List.of(new BenefitCacheDto(100L, "혜택", List.of()))));
+        when(storePreviewQueryService.findStorePreviewsInViewWithBenefits(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300)).thenReturn(lookup);
+
+        MapStorePreviewBatchResponse result = storeService.findStoresInViewPreviewBatch(
+                37.49, 126.99, 37.52, 127.02, null, 300);
+
+        assertThat(result.getStores()).extracting(MapStorePreviewBatchResponse.StorePreview::getStoreId)
+                .containsExactly(1L);
+        assertThat(result.getPartners()).singleElement().satisfies(partner ->
+                assertThat(partner.getPartnerId()).isEqualTo(10L));
+        verify(storePreviewQueryService).findStorePreviewsInViewWithBenefits(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);
+        verify(storePreviewQueryService, never()).findStorePreviewsInView(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);
+        verify(partnerBenefitCacheService, never()).getBenefitsBatch(anyList());
+    }
+
+    @Test
+    void joinedReadPageDispatchKeepsSentinelAndUsesOnlyPreparedBenefitMap() {
+        ReflectionTestUtils.setField(storeService, "storePreviewBenefitReadMode", "joined-read");
+        StorePreviewProjection visible = preview(
+                41L, 10L, "GS25 visible", "GS25", "생활/편의", null,
+                37.501, 127.001, null, null, null, null, true);
+        StorePreviewProjection sentinel = preview(
+                42L, 20L, "CU sentinel", "CU", "생활/편의", null,
+                37.502, 127.002, null, null, null, null, true);
+        var lookup = new StorePreviewQueryService.StorePreviewLookup(
+                List.of(visible, sentinel), Map.of(10L, List.of(new BenefitCacheDto(100L, "혜택", List.of()))));
+        when(storePreviewQueryService.findStorePreviewPageInViewWithBenefits(
+                37.49, 37.52, 126.99, 127.02, null, 40L, 1)).thenReturn(lookup);
+
+        var result = storeService.findStoresInViewPreviewPage(
+                37.49, 126.99, 37.52, 127.02, null, 1, 40L);
+
+        assertThat(result.getStores()).extracting(MapStorePreviewBatchResponse.StorePreview::getStoreId)
+                .containsExactly(41L);
+        assertThat(result.isHasMore()).isTrue();
+        assertThat(result.getNextCursor()).isEqualTo(41L);
+        verify(partnerBenefitCacheService, never()).getBenefitsBatch(anyList());
+    }
+
 
     @Test
     void findStoresInViewPreviews_skipsBenefitCacheWhenBenefitsExcluded() {
+        ReflectionTestUtils.setField(storeService, "storePreviewBenefitReadMode", "joined-read");
         StorePreviewProjection preview = preview(
                 1L,
                 10L,

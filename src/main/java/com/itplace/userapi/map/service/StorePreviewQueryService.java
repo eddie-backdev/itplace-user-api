@@ -1,9 +1,12 @@
 package com.itplace.userapi.map.service;
 
+import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.repository.StoreRepository;
 import com.itplace.userapi.map.repository.projection.StorePreviewProjection;
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,7 @@ public class StorePreviewQueryService {
 
     private final StoreRepository storeRepository;
     private final EntityManager entityManager;
+    private final PartnerBenefitCacheService partnerBenefitCacheService;
 
     @Transactional(readOnly = true, timeout = 5)
     public List<Long> searchEligibleNearbyStoreIds(double lng, double lat, String category, String keyword) {
@@ -52,10 +56,30 @@ public class StorePreviewQueryService {
     }
 
     @Transactional(readOnly = true, timeout = 5)
+    public StorePreviewLookup findStorePreviewsInViewWithBenefits(
+            double minLat, double maxLat, double minLng, double maxLng,
+            double centerLat, double centerLng, String category, int limit
+    ) {
+        List<StorePreviewProjection> previews = mapRows(storeRepository.findStorePreviewsInView(
+                minLat, maxLat, minLng, maxLng, centerLat, centerLng, category, limit));
+        return withBenefits(previews, previews.size());
+    }
+
+    @Transactional(readOnly = true, timeout = 5)
     public List<StorePreviewProjection> findStorePreviewPageInView(
             double minLat, double maxLat, double minLng, double maxLng, String category, long afterStoreId, int limit) {
         return mapRows(storeRepository.findStorePreviewPageInView(
                 minLat, maxLat, minLng, maxLng, category, afterStoreId, limit));
+    }
+
+    @Transactional(readOnly = true, timeout = 5)
+    public StorePreviewLookup findStorePreviewPageInViewWithBenefits(
+            double minLat, double maxLat, double minLng, double maxLng,
+            String category, long afterStoreId, int pageSize
+    ) {
+        List<StorePreviewProjection> previews = mapRows(storeRepository.findStorePreviewPageInView(
+                minLat, maxLat, minLng, maxLng, category, afterStoreId, pageSize + 1));
+        return withBenefits(previews, Math.max(0, pageSize));
     }
 
     @Transactional(readOnly = true, timeout = 5)
@@ -64,6 +88,27 @@ public class StorePreviewQueryService {
         return mapRows(storeRepository.findNearbyStorePreviewPage(
                 category, lat, lng, radiusMeters, afterStoreId, limit));
     }
+
+    @Transactional(readOnly = true, timeout = 5)
+    public StorePreviewLookup findNearbyStorePreviewPageWithBenefits(
+            String category, double lat, double lng, double radiusMeters, long afterStoreId, int pageSize
+    ) {
+        List<StorePreviewProjection> previews = mapRows(storeRepository.findNearbyStorePreviewPage(
+                category, lat, lng, radiusMeters, afterStoreId, pageSize + 1));
+        return withBenefits(previews, Math.max(0, pageSize));
+    }
+
+    private StorePreviewLookup withBenefits(List<StorePreviewProjection> previews, int visibleLimit) {
+        List<Long> partnerIds = previews.stream().limit(visibleLimit)
+                .map(StorePreviewProjection::getPartnerId).filter(Objects::nonNull).distinct().toList();
+        return new StorePreviewLookup(previews,
+                partnerBenefitCacheService.getBenefitsBatchInCurrentReadOnlyTransaction(partnerIds));
+    }
+
+    public record StorePreviewLookup(
+            List<StorePreviewProjection> previews,
+            Map<Long, List<BenefitCacheDto>> benefitsByPartner
+    ) {}
 
     private List<StorePreviewProjection> mapRows(List<Object[]> rows) {
         return rows.stream()
