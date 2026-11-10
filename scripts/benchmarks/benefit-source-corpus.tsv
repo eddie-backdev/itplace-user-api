@@ -1,0 +1,6 @@
+# 2026-11-10 disposable dataset from the 2026-11-02 local backup.
+# Same center; square widths 0.01 / 0.02 / 0.05 degrees; limit=2000.
+# Eligibility counts at capture: 5 stores / 4 partners, 46 / 15, 606 / 78.
+small	/api/v1/maps/stores/in-view/previews/compact?minLat=37.52000&maxLat=37.53000&minLng=127.07000&maxLng=127.08000&limit=2000
+medium	/api/v1/maps/stores/in-view/previews/compact?minLat=37.51500&maxLat=37.53500&minLng=127.06500&maxLng=127.08500&limit=2000
+dense	/api/v1/maps/stores/in-view/previews/compact?minLat=37.50000&maxLat=37.55000&minLng=127.05000&maxLng=127.10000&limit=2000

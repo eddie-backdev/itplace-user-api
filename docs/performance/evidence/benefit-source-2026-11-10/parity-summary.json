@@ -1,0 +1,88 @@
+{
+  "comparison": "cached Redis path vs direct PostgreSQL benefit projection",
+  "normalization": "Removed only the generated top-level timestamp; sorted object keys for hashing; preserved every array and item order.",
+  "routes": {
+    "small": {
+      "http_status": {
+        "direct": 200,
+        "cached": 200
+      },
+      "body_bytes": {
+        "direct": 7439,
+        "cached": 7439
+      },
+      "stores": {
+        "direct": 5,
+        "cached": 5,
+        "same_id_sequence": true
+      },
+      "partners": {
+        "direct": 4,
+        "cached": 4,
+        "same_id_sequence": true
+      },
+      "normalized_response_sha256": {
+        "direct": "746343541257b934150ae1962962e5b185c092c6f9d22b7453858ebcff4140a3",
+        "cached": "5168e8fd45f96d0c439e2a9dedf31563bd869f07dc58e0e472450fca13872f1c"
+      },
+      "strict_normalized_json_equal": false,
+      "partners_with_tier_array_order_difference_only": 4,
+      "partner_or_tier_content_differences": 0
+    },
+    "medium": {
+      "http_status": {
+        "direct": 200,
+        "cached": 200
+      },
+      "body_bytes": {
+        "direct": 39723,
+        "cached": 39723
+      },
+      "stores": {
+        "direct": 46,
+        "cached": 46,
+        "same_id_sequence": true
+      },
+      "partners": {
+        "direct": 15,
+        "cached": 15,
+        "same_id_sequence": true
+      },
+      "normalized_response_sha256": {
+        "direct": "27a137842269d7674d22dbc49252e8ad339fbfc998a952465511b761e8adf69b",
+        "cached": "03fa41d35d6c09f7c5fc8358e813dc28ca69d92f0b3cb73e37fd955cdf534ad8"
+      },
+      "strict_normalized_json_equal": false,
+      "partners_with_tier_array_order_difference_only": 15,
+      "partner_or_tier_content_differences": 0
+    },
+    "dense": {
+      "http_status": {
+        "direct": 200,
+        "cached": 200
+      },
+      "body_bytes": {
+        "direct": 302946,
+        "cached": 302946
+      },
+      "stores": {
+        "direct": 606,
+        "cached": 606,
+        "same_id_sequence": true
+      },
+      "partners": {
+        "direct": 78,
+        "cached": 78,
+        "same_id_sequence": true
+      },
+      "normalized_response_sha256": {
+        "direct": "12cf97de156d73641491d2f6c3d53ad6f3c6fb5b2feab25b309bebf763b3ae82",
+        "cached": "4a39e020535b7d2bff8baaeeca4667494a0b15b9f2ff7da4d71667f1a0310178"
+      },
+      "strict_normalized_json_equal": false,
+      "partners_with_tier_array_order_difference_only": 76,
+      "partner_or_tier_content_differences": 0
+    }
+  },
+  "scope_note": "Response arrays were not reordered for the verdict. The multiset comparison is diagnostic only and does not establish order-insensitive client semantics."
+}
