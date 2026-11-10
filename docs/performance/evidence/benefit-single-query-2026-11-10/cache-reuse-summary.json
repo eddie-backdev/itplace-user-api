@@ -1,0 +1,61 @@
+{
+  "kind": "synthetic-map-movement-logical-reuse-opportunity",
+  "jar_sha256": "65defdd46bc1289a5d7aa3bf355ddbac1f4af06122adb79151ac491fd3eb6d8b",
+  "mode": "separate/cached",
+  "attempted_requests": 90,
+  "successful_requests": 90,
+  "exact_unique_viewports": 90,
+  "error_count": 0,
+  "errors": [],
+  "total_store_appearances": 18782,
+  "unique_store_ids": 887,
+  "total_partner_references": 3069,
+  "unique_partner_ids": 88,
+  "cross_request_repeated_partner_reference_ratio": 0.9713261648745519,
+  "per_scale": {
+    "small": {
+      "requests": 30,
+      "stores": 241,
+      "partners": 124
+    },
+    "medium": {
+      "requests": 30,
+      "stores": 1490,
+      "partners": 610
+    },
+    "dense": {
+      "requests": 30,
+      "stores": 17051,
+      "partners": 2335
+    }
+  },
+  "corpus": {
+    "centers": 30,
+    "grid": "5 latitude rows x 6 longitude columns",
+    "anchor": [
+      37.525,
+      127.075
+    ],
+    "center_step_degrees": 0.003,
+    "square_widths_degrees": [
+      0.01,
+      0.02,
+      0.05
+    ],
+    "limit": 2000,
+    "order": "latitude row, longitude column, small/medium/dense"
+  },
+  "notes": [
+    "This deterministic synthetic corpus represents nearby map movement, not observed production behavior.",
+    "The repeated-reference ratio (R-U)/R is a logical cross-request reuse opportunity, not an actual Redis cache hit rate.",
+    "No Redis keys were flushed or changed by this script; the application may populate normal cache misses.",
+    "TTL, invalidation, generation-marker reads, and Redis command statistics are outside this metric.",
+    "Existing readiness requests are excluded from the 90-request corpus and all reference counts.",
+    "No latency statistics were collected. Only aggregate counts are saved in the repository."
+  ],
+  "lifecycle": {
+    "api_terminated": true,
+    "port_18080_free_after_probe": true,
+    "wrapper_exit_code": 0
+  }
+}

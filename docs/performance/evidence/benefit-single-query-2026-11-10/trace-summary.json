@@ -1,0 +1,1552 @@
+{
+  "created_at_utc": "2026-11-10T09:50:57.388316+00:00",
+  "kind": "non-timed-real-http-trace",
+  "jar_sha256": "65defdd46bc1289a5d7aa3bf355ddbac1f4af06122adb79151ac491fd3eb6d8b",
+  "environment": {
+    "postgres": "isolated localhost:15432/benefitbench",
+    "redis": "isolated localhost:16379",
+    "port": 18080,
+    "startup_noise_excluded": true,
+    "raw_logs_private": "/tmp/itplace-benefit-single-trace",
+    "api_terminated_and_port_18080_free": true
+  },
+  "modes": {
+    "cached": {
+      "read_mode": "separate",
+      "benefit_source": "cached",
+      "single_query_enabled": false,
+      "pool_backend_pids": {
+        "159": "bench-source",
+        "160": "bench-source",
+        "161": "bench-replica",
+        "162": "bench-replica"
+      },
+      "warmup": "readiness viewport plus one request for each core route before capture",
+      "routes": {
+        "viewport": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "5168e8fd45f96d0c439e2a9dedf31563bd869f07dc58e0e472450fca13872f1c",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 48887,
+          "api_log_end_offset": 52560,
+          "benefits_in_store_statement": false,
+          "partner_count": 4,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "viewport_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "aa17db200c2a6d904487486f95c0c8c13aa6dfa775d813362233eaddb31bd8b8",
+          "tier_content_sha256": "4454eb099b57a1eb10c1c2f1789eefcaa81dcf6e27bd1c9222082406cf0a7dfb",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "6db8d44a31bf73a3150e8525a2e78a4e5aff23748edc25cb470025162130db15"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 52560,
+          "api_log_end_offset": 55889,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "nearby_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "006adc2f20b231f84e8131c0ecf8b59868a0f27f9c82b2cedbc8f538650ca731",
+          "tier_content_sha256": "3d3075700c09b8d93d5b17905e6af673a2414485076dccdcb34065cbba1d64b1",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "3986ee0d44f101ec4727c85ad2f8cc81f4da4362c3fa406da0592912a77f33ff"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 55889,
+          "api_log_end_offset": 58742,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limit": {
+          "http_status": 200,
+          "store_count": 1,
+          "strict_sha256": "55887bebffbc113d49dfacd26d606cf2b4970d01a4a000777fd71721d4d1f9c5",
+          "tier_content_sha256": "a1a32a29c1b24edcf7cb20a86233237ee69a438b5fce586f98e912ca1a195f5c",
+          "partner_count": 1
+        },
+        "reversed": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "5168e8fd45f96d0c439e2a9dedf31563bd869f07dc58e0e472450fca13872f1c",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "partner_count": 4
+        },
+        "empty": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "page_after": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "tier_content_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "partner_count": 0,
+          "has_more": false,
+          "next_cursor_present": false
+        },
+        "medium": {
+          "http_status": 200,
+          "store_count": 46,
+          "strict_sha256": "03fa41d35d6c09f7c5fc8358e813dc28ca69d92f0b3cb73e37fd955cdf534ad8",
+          "tier_content_sha256": "58e06a9546bff667794cf6e05d7cd755817c6ab00e254a1fbaf42581438333e3",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 76767,
+          "api_log_end_offset": 80438,
+          "benefits_in_store_statement": false,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "dense": {
+          "http_status": 200,
+          "store_count": 606,
+          "strict_sha256": "4a39e020535b7d2bff8baaeeca4667494a0b15b9f2ff7da4d71667f1a0310178",
+          "tier_content_sha256": "cdd3374b12ecbf1f1f2ad6f7c6b78486e7d9dd08a6a160d7985851bd07d90c6d",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 80438,
+          "api_log_end_offset": 84102,
+          "benefits_in_store_statement": false,
+          "partner_count": 78,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "populated_category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limited_dense": {
+          "http_status": 200,
+          "store_count": 50,
+          "strict_sha256": "6b28d037127977625d47f6e46a0bfab91091509932c3e8089923980d3f348836",
+          "tier_content_sha256": "639457e642dbbc9bd6cd93b1883f2c03ec1c761ae201c4dfb8e2cdd2723f0d86",
+          "events": [
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 161,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            161
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 87778,
+          "api_log_end_offset": 91450,
+          "benefits_in_store_statement": false,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        }
+      }
+    },
+    "joined": {
+      "read_mode": "joined-read",
+      "benefit_source": "cached",
+      "single_query_enabled": false,
+      "pool_backend_pids": {
+        "169": "bench-source",
+        "170": "bench-source",
+        "171": "bench-replica",
+        "172": "bench-replica"
+      },
+      "warmup": "readiness viewport plus one request for each core route before capture",
+      "routes": {
+        "viewport": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "746343541257b934150ae1962962e5b185c092c6f9d22b7453858ebcff4140a3",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "ac8f78adc5fff137013f0865960232663ff8f2cb421de947a18ccb5e3d446b6e"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 56972,
+          "api_log_end_offset": 61774,
+          "benefits_in_store_statement": false,
+          "partner_count": 4,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "viewport_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "33eced7ae6bb675a9e096adfa0785af72c3fb9187cfe6075c7cbdf3dffba162c",
+          "tier_content_sha256": "4454eb099b57a1eb10c1c2f1789eefcaa81dcf6e27bd1c9222082406cf0a7dfb",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "6db8d44a31bf73a3150e8525a2e78a4e5aff23748edc25cb470025162130db15"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "c8078b50b8bbc10d974cb6838fde419507f27900697f7d6addca6419f273742d"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 61774,
+          "api_log_end_offset": 66226,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "nearby_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "198093925bc3955df4e07269ee65a58fddce57f56cfd6700279fa6e3893280a6",
+          "tier_content_sha256": "3d3075700c09b8d93d5b17905e6af673a2414485076dccdcb34065cbba1d64b1",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "3986ee0d44f101ec4727c85ad2f8cc81f4da4362c3fa406da0592912a77f33ff"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "c8078b50b8bbc10d974cb6838fde419507f27900697f7d6addca6419f273742d"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 66226,
+          "api_log_end_offset": 70197,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limit": {
+          "http_status": 200,
+          "store_count": 1,
+          "strict_sha256": "a1a32a29c1b24edcf7cb20a86233237ee69a438b5fce586f98e912ca1a195f5c",
+          "tier_content_sha256": "a1a32a29c1b24edcf7cb20a86233237ee69a438b5fce586f98e912ca1a195f5c",
+          "partner_count": 1
+        },
+        "reversed": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "746343541257b934150ae1962962e5b185c092c6f9d22b7453858ebcff4140a3",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "partner_count": 4
+        },
+        "empty": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "page_after": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "tier_content_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "partner_count": 0,
+          "has_more": false,
+          "next_cursor_present": false
+        },
+        "medium": {
+          "http_status": 200,
+          "store_count": 46,
+          "strict_sha256": "27a137842269d7674d22dbc49252e8ad339fbfc998a952465511b761e8adf69b",
+          "tier_content_sha256": "58e06a9546bff667794cf6e05d7cd755817c6ab00e254a1fbaf42581438333e3",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "b157b608c48e2616202ce1c55a2810ae0d6399ae7f8bf1a68932aa7c55e7e314"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 91513,
+          "api_log_end_offset": 96332,
+          "benefits_in_store_statement": false,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "dense": {
+          "http_status": 200,
+          "store_count": 606,
+          "strict_sha256": "12cf97de156d73641491d2f6c3d53ad6f3c6fb5b2feab25b309bebf763b3ae82",
+          "tier_content_sha256": "cdd3374b12ecbf1f1f2ad6f7c6b78486e7d9dd08a6a160d7985851bd07d90c6d",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "79f10efef1f91d93058d912882836357e195ff543c39e4d92ac733fd2dc38fe1"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 96332,
+          "api_log_end_offset": 101277,
+          "benefits_in_store_statement": false,
+          "partner_count": 78,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "populated_category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limited_dense": {
+          "http_status": 200,
+          "store_count": 50,
+          "strict_sha256": "31e23ee96a1ca99c18e276aaa1e6bdeb65a7ab893484af1111b11e6061be09c4",
+          "tier_content_sha256": "639457e642dbbc9bd6cd93b1883f2c03ec1c761ae201c4dfb8e2cdd2723f0d86",
+          "events": [
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "79b0213db059303d4fdde2133510cb4dbc48aec3d938dc20ce9b11b35be9bd50"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "benefit",
+              "read_only": null,
+              "statement_sha256": "b157b608c48e2616202ce1c55a2810ae0d6399ae7f8bf1a68932aa7c55e7e314"
+            },
+            {
+              "pid": 171,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 2,
+          "store_statements": 1,
+          "benefit_statements": 1,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            171
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 105297,
+          "api_log_end_offset": 110116,
+          "benefits_in_store_statement": false,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 2,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        }
+      }
+    },
+    "single": {
+      "read_mode": "separate",
+      "benefit_source": "cached",
+      "single_query_enabled": true,
+      "pool_backend_pids": {
+        "180": "bench-source",
+        "181": "bench-source",
+        "182": "bench-replica",
+        "183": "bench-replica"
+      },
+      "warmup": "readiness viewport plus one request for each core route before capture",
+      "routes": {
+        "viewport": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "746343541257b934150ae1962962e5b185c092c6f9d22b7453858ebcff4140a3",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "28dd5f1f8d47dd5714eb8346bbe23a69da79d52db597395ee902ddbad5090991"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 58311,
+          "api_log_end_offset": 63864,
+          "benefits_in_store_statement": true,
+          "partner_count": 4,
+          "application_log_counts": {
+            "hibernate_sql_records": 0,
+            "jdbc_prepared_sql_records": 1,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "viewport_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "aa17db200c2a6d904487486f95c0c8c13aa6dfa775d813362233eaddb31bd8b8",
+          "tier_content_sha256": "4454eb099b57a1eb10c1c2f1789eefcaa81dcf6e27bd1c9222082406cf0a7dfb",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "6db8d44a31bf73a3150e8525a2e78a4e5aff23748edc25cb470025162130db15"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 63864,
+          "api_log_end_offset": 67194,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "nearby_page": {
+          "http_status": 200,
+          "store_count": 2,
+          "strict_sha256": "006adc2f20b231f84e8131c0ecf8b59868a0f27f9c82b2cedbc8f538650ca731",
+          "tier_content_sha256": "3d3075700c09b8d93d5b17905e6af673a2414485076dccdcb34065cbba1d64b1",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "3986ee0d44f101ec4727c85ad2f8cc81f4da4362c3fa406da0592912a77f33ff"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {
+            "mget": 1
+          },
+          "api_log_offset": 67194,
+          "api_log_end_offset": 70048,
+          "benefits_in_store_statement": false,
+          "partner_count": 2,
+          "has_more": true,
+          "next_cursor_present": true,
+          "application_log_counts": {
+            "hibernate_sql_records": 1,
+            "jdbc_prepared_sql_records": 0,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limit": {
+          "http_status": 200,
+          "store_count": 1,
+          "strict_sha256": "a1a32a29c1b24edcf7cb20a86233237ee69a438b5fce586f98e912ca1a195f5c",
+          "tier_content_sha256": "a1a32a29c1b24edcf7cb20a86233237ee69a438b5fce586f98e912ca1a195f5c",
+          "partner_count": 1
+        },
+        "reversed": {
+          "http_status": 200,
+          "store_count": 5,
+          "strict_sha256": "746343541257b934150ae1962962e5b185c092c6f9d22b7453858ebcff4140a3",
+          "tier_content_sha256": "b3003f6e5205dcc986f884c6f27418cda4151050f739f7aeb2c558aeb7a0ef1f",
+          "partner_count": 4
+        },
+        "empty": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "page_after": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "tier_content_sha256": "bedce226cc5169163a1f6998026303540dd6065767a5efabc7b322cd1243d72b",
+          "partner_count": 0,
+          "has_more": false,
+          "next_cursor_present": false
+        },
+        "medium": {
+          "http_status": 200,
+          "store_count": 46,
+          "strict_sha256": "27a137842269d7674d22dbc49252e8ad339fbfc998a952465511b761e8adf69b",
+          "tier_content_sha256": "58e06a9546bff667794cf6e05d7cd755817c6ab00e254a1fbaf42581438333e3",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "28dd5f1f8d47dd5714eb8346bbe23a69da79d52db597395ee902ddbad5090991"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 95598,
+          "api_log_end_offset": 101151,
+          "benefits_in_store_statement": true,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 0,
+            "jdbc_prepared_sql_records": 1,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "dense": {
+          "http_status": 200,
+          "store_count": 606,
+          "strict_sha256": "12cf97de156d73641491d2f6c3d53ad6f3c6fb5b2feab25b309bebf763b3ae82",
+          "tier_content_sha256": "cdd3374b12ecbf1f1f2ad6f7c6b78486e7d9dd08a6a160d7985851bd07d90c6d",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "28dd5f1f8d47dd5714eb8346bbe23a69da79d52db597395ee902ddbad5090991"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 101151,
+          "api_log_end_offset": 106707,
+          "benefits_in_store_statement": true,
+          "partner_count": 78,
+          "application_log_counts": {
+            "hibernate_sql_records": 0,
+            "jdbc_prepared_sql_records": 1,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        },
+        "populated_category": {
+          "http_status": 200,
+          "store_count": 0,
+          "strict_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "tier_content_sha256": "dc02a78600b55af23257e417a656fa2db56f89acff62b90a835f05986b33cb7b",
+          "partner_count": 0
+        },
+        "limited_dense": {
+          "http_status": 200,
+          "store_count": 50,
+          "strict_sha256": "31e23ee96a1ca99c18e276aaa1e6bdeb65a7ab893484af1111b11e6061be09c4",
+          "tier_content_sha256": "639457e642dbbc9bd6cd93b1883f2c03ec1c761ae201c4dfb8e2cdd2723f0d86",
+          "events": [
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "begin",
+              "read_only": true,
+              "statement_sha256": "d85f85aa1fb0cac606e5d5ab004b27bd78e8fd5137b504e2ba5878975e620cf4"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "store",
+              "read_only": null,
+              "statement_sha256": "28dd5f1f8d47dd5714eb8346bbe23a69da79d52db597395ee902ddbad5090991"
+            },
+            {
+              "pid": 182,
+              "pool": "bench-replica",
+              "kind": "commit",
+              "read_only": null,
+              "statement_sha256": "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f"
+            }
+          ],
+          "business_statements": 1,
+          "store_statements": 1,
+          "benefit_statements": 0,
+          "begin_count": 1,
+          "commit_count": 1,
+          "rollback_count": 0,
+          "business_backend_pids": [
+            182
+          ],
+          "redis_command_delta": {},
+          "api_log_offset": 112260,
+          "api_log_end_offset": 117810,
+          "benefits_in_store_statement": true,
+          "partner_count": 15,
+          "application_log_counts": {
+            "hibernate_sql_records": 0,
+            "jdbc_prepared_sql_records": 1,
+            "jpa_new_transactions": 1,
+            "jpa_commits": 1,
+            "jpa_read_only_new_transactions": 1
+          }
+        }
+      }
+    }
+  },
+  "parity": {
+    "viewport": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "viewport_page": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "nearby_page": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "category": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "limit": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "reversed": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "empty": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "page_after": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "medium": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "dense": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "populated_category": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": true,
+        "only_tier_order_normalized_equal": true
+      }
+    },
+    "limited_dense": {
+      "joined": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      },
+      "single": {
+        "status_equal": true,
+        "strict_arrays_preserved_equal": false,
+        "only_tier_order_normalized_equal": true
+      }
+    }
+  },
+  "notes": [
+    "No latency or throughput measurement was performed.",
+    "PostgreSQL execute/statement records, not SELECT keyword occurrences, determine statement count.",
+    "Session BEGIN READ ONLY proves PostgreSQL read-only state; ApplicationName-to-PID mapping was queried once after warmup.",
+    "Tier-only normalization sorts tierBenefit arrays; all other arrays retain order. Strict parity separately preserves every array.",
+    "Cached mode is warm-cache behavior. Cold-cache source fallback was excluded by explicit priming.",
+    "Single mode applies only to compact viewport; page routes remain baseline separate/cached controls.",
+    "Single tagged UNION ALL is classified as one store statement even though the same statement also returns benefit rows.",
+    "All 18 core HTTP requests have PostgreSQL statement/transaction counts independently matching JDBC/Hibernate SQL and JpaTransactionManager logs.",
+    "All 12 single-vs-cached cases are equal after removing timestamps and sorting only tierBenefit arrays; benefitId and every other field remain included. Strict equality preserving all array order is reported separately.",
+    "The original unordered benefit query and assembler have first-wins behavior. The JDBC branch retains its native source join stream with row ordinals, rather than imposing a new benefit-ID order. This preserves current fixture behavior but does not establish a new cross-plan ordering guarantee for the existing API.",
+    "Store selection applies the shared numeric ORDER BY and LIMIT before ROW_NUMBER. Actual dense/wide limit-50 plans retain top-N heapsort; store WindowAgg reads only the 50 selected rows. The prior wide external-sort regression was removed.",
+    "Page requests are controls: the opt-in single-query flag applies only to compact viewport, so page routes use the existing separate/cached path.",
+    "category=CAFE returned zero stores; a separate populated_category case uses an actual fixture category and also passes parity.",
+    "No persisted read model, schema migration, Redis cache adjustment, or production connection was used. No latency benchmark was performed."
+  ],
+  "verification": {
+    "focused": {
+      "tests": 114,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "exit_code": 0
+    },
+    "required_full_suite": {
+      "tests": 1065,
+      "reports": 141,
+      "skipped": 0,
+      "exit_code": 0
+    },
+    "build_exit_code": 0,
+    "application_log_pg_crosschecks": 18,
+    "http_cases_per_mode": 12,
+    "all_http_status_200": true,
+    "all_single_content_equal_including_benefit_ids": true,
+    "postgres_fixture": "Actual production JDBC SQL: 3 stores + 7 benefit rows, one prepared statement/read-only transaction/commit; numeric-vs-geometry ordering, limit, selected-partner-only benefit rows, NULL/false actives, no policy, zero tier, and existing converters verified."
+  },
+  "query_plan_checks": {
+    "dense_limit50": {
+      "cached": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 50.0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "top-N heapsort",
+          "Sort Space Used": 66,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        }
+      ],
+      "single": [
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 297.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 97,
+          "Sort Space Type": "Memory"
+        },
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 50.0,
+          "Subplan Name": "CTE selected_stores",
+          "Parent Relationship": "InitPlan"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "top-N heapsort",
+          "Sort Space Used": 68,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "Append",
+          "Actual Rows": 297.0,
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 50.0,
+          "Parent Relationship": "Subquery"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 39,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 247.0,
+          "Parent Relationship": "Subquery"
+        }
+      ]
+    },
+    "wide_limit50": {
+      "cached": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 50.0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "top-N heapsort",
+          "Sort Space Used": 61,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        }
+      ],
+      "single": [
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 476.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 142,
+          "Sort Space Type": "Memory"
+        },
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 50.0,
+          "Subplan Name": "CTE selected_stores",
+          "Parent Relationship": "InitPlan"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "top-N heapsort",
+          "Sort Space Used": 63,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "Append",
+          "Actual Rows": 476.0,
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 50.0,
+          "Parent Relationship": "Subquery"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 50.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 40,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 426.0,
+          "Parent Relationship": "Subquery"
+        }
+      ]
+    },
+    "dense_full": {
+      "cached": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 606.0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 606.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 319,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        }
+      ],
+      "single": [
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1572.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 473,
+          "Sort Space Type": "Memory"
+        },
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 606.0,
+          "Subplan Name": "CTE selected_stores",
+          "Parent Relationship": "InitPlan"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 606.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 331,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "Append",
+          "Actual Rows": 1572.0,
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 606.0,
+          "Parent Relationship": "Subquery"
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 606.0,
+          "Sort Method": "quicksort",
+          "Sort Space Used": 205,
+          "Sort Space Type": "Memory",
+          "Parent Relationship": "Outer"
+        },
+        {
+          "Node Type": "WindowAgg",
+          "Actual Rows": 966.0,
+          "Parent Relationship": "Subquery"
+        }
+      ]
+    }
+  },
+  "single_query_dense_row_shape": {
+    "stores": 606,
+    "benefit_rows": 966,
+    "result_rows": 1572,
+    "shape": "S+B; each distinct selected partner has benefit rows once"
+  },
+  "source_sha256": {
+    "src/main/java/com/itplace/userapi/map/repository/StorePreviewSql.java": "c5661be785bedb2199f32560b3b288790fe96907ebdddf686434c0ad004710cc",
+    "src/main/java/com/itplace/userapi/map/repository/StorePreviewSingleQueryRepository.java": "a1c4180b5ffe9c5c1accbe5343781e9bb759c1322975720f001ff6b172c6d806",
+    "src/main/java/com/itplace/userapi/map/repository/StoreRepository.java": "2a9714cb176d4909c52650e99da364c2468c519bd22ab9bf7b1e0a8963276008",
+    "src/main/java/com/itplace/userapi/map/service/StorePreviewQueryService.java": "d1da85de80bf246bccb45b428ceef0afd3f3eadd50856e8c160b7a3c0ec974b2",
+    "src/main/java/com/itplace/userapi/map/service/StoreServiceImpl.java": "3a3eb941088f8c99418b8d13145b7ae2d8f6314eeec20510c055ffa044ce3007",
+    "src/main/java/com/itplace/userapi/map/service/PartnerBenefitCacheService.java": "7a0b7334c466b7f9b32490239b0df15b2c8ee94096c50daa665d9295eff53c84"
+  },
+  "common_cli_overrides": {
+    "spring.flyway.enabled": false,
+    "spring.jpa.hibernate.ddl-auto": "none",
+    "app.benefit-cache.retry-delay-ms": 3600000,
+    "logging.level.org.hibernate.SQL": "DEBUG",
+    "logging.level.org.springframework.jdbc.core.JdbcTemplate": "DEBUG",
+    "logging.level.org.springframework.orm.jpa.JpaTransactionManager": "TRACE"
+  }
+}

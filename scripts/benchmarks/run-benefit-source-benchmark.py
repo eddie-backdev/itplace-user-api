@@ -18,10 +18,11 @@ RUNNER = ROOT / "scripts/loadtest/MapLatencyRunner.java"
 API_PATH = "/api/v1/maps/stores/in-view/previews/compact?minLat=37.52000&maxLat=37.53000&minLng=127.07000&maxLng=127.08000&limit=2000"
 DEFAULT_MODES = ("cached", "direct", "direct", "cached")
 MODE_PROPERTIES = {
-    "cached": ("separate", "cached"),
-    "direct": ("separate", "direct"),  # legacy separate-transaction path
-    "legacy": ("separate", "direct"),
-    "joined": ("joined-read", "cached"),
+    "cached": ("separate", "cached", False),
+    "direct": ("separate", "direct", False),  # legacy separate-transaction path
+    "legacy": ("separate", "direct", False),
+    "joined": ("joined-read", "cached", False),
+    "single": ("separate", "cached", True),
 }
 
 
@@ -46,6 +47,23 @@ def wait_ready(url, process):
         except Exception:
             time.sleep(1)
     raise TimeoutError("API readiness probe timed out")
+
+
+def container_cpu_usage_usec(name):
+    try:
+        lines = subprocess.check_output([
+            "docker", "exec", name, "cat", "/sys/fs/cgroup/cpu.stat",
+        ], text=True, stderr=subprocess.DEVNULL, timeout=2).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in lines:
+        key, _, value = line.partition(" ")
+        if key == "usage_usec":
+            try:
+                return int(value)
+            except ValueError:
+                return None
+    return None
 
 
 def snapshot():
@@ -74,7 +92,11 @@ def snapshot():
             name, fields = line.split(":", 1)
             call = next((part.split("=", 1)[1] for part in fields.split(",") if part.startswith("calls=")), "0")
             command_calls[name.removeprefix("cmdstat_")] = int(call)
-    return {"postgres": json.loads(pg), "redis": {**stats, "command_calls": command_calls, "dbsize": dbsize}}
+    return {
+        "postgres": {**json.loads(pg), "container_cpu_usage_usec": container_cpu_usage_usec("itplace-benefit-benchmark-pg")},
+        "redis": {**stats, "command_calls": command_calls, "dbsize": dbsize,
+                  "container_cpu_usage_usec": container_cpu_usage_usec("itplace-benefit-benchmark-redis")},
+    }
 
 
 def api_environment():
@@ -112,7 +134,7 @@ def main():
     parser.add_argument(
         "--modes",
         default=",".join(DEFAULT_MODES),
-        help="comma-separated run order: cached, direct/legacy, joined (default: cached,direct,direct,cached)",
+        help="comma-separated run order: cached, direct/legacy, joined, single (default: cached,direct,direct,cached)",
     )
     args = parser.parse_args()
 
@@ -130,13 +152,13 @@ def main():
     base = f"http://127.0.0.1:{args.port}"
     modes = tuple(mode.strip() for mode in args.modes.split(",") if mode.strip())
     if not modes or any(mode not in MODE_PROPERTIES for mode in modes):
-        parser.error("modes must contain cached, direct, legacy, or joined")
+        parser.error("modes must contain cached, direct, legacy, joined, or single")
     run_summaries = []
     with tempfile.TemporaryDirectory(prefix="benefit-source-runner-") as tmp:
         classes = Path(tmp)
         subprocess.run([str(javac), "-d", str(classes), str(RUNNER)], check=True)
         for round_number, mode in enumerate(modes, 1):
-            read_mode, benefit_source = MODE_PROPERTIES[mode]
+            read_mode, benefit_source, single_query_enabled = MODE_PROPERTIES[mode]
             log = (Path("/tmp/itplace-benefit-benchmark") / f"api-{round_number}-{mode}.log").open("wb")
             command = [
                 shutil.which("java") or "java", "-jar", str(jar),
@@ -144,6 +166,7 @@ def main():
                 "--spring.jpa.hibernate.ddl-auto=none",
                 f"--app.map.store-preview-benefit-read-mode={read_mode}",
                 f"--app.map.partner-benefits-source={benefit_source}",
+                f"--app.map.store-preview-single-query-enabled={str(single_query_enabled).lower()}",
             ]
             process = subprocess.Popen(command, env=api_environment(), stdout=log, stderr=subprocess.STDOUT)
             try:
@@ -163,12 +186,15 @@ def main():
                     "round": round_number, "mode": mode, "jar_sha256": sha256(jar),
                     "store_preview_benefit_read_mode": read_mode,
                     "partner_benefits_source": benefit_source,
+                    "store_preview_single_query_enabled": single_query_enabled,
                     "corpus_sha256": sha256(CORPUS), "source_sha256": {
                         "PartnerBenefitCacheService.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/PartnerBenefitCacheService.java"),
                         "PartnerBenefitDirectRepository.java": sha256(ROOT / "src/main/java/com/itplace/userapi/benefit/repository/PartnerBenefitDirectRepository.java"),
                         "PartnerBenefitDirectRow.java": sha256(ROOT / "src/main/java/com/itplace/userapi/benefit/repository/PartnerBenefitDirectRow.java"),
                         "StoreRepository.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/repository/StoreRepository.java"),
                         "StorePreviewQueryService.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/StorePreviewQueryService.java"),
+                        "StorePreviewSql.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/repository/StorePreviewSql.java"),
+                        "StorePreviewSingleQueryRepository.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/repository/StorePreviewSingleQueryRepository.java"),
                         "StoreServiceImpl.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/StoreServiceImpl.java"),
                         "application.yml": sha256(ROOT / "src/main/resources/application.yml"),
                     },
