@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the frozen local cached/direct API comparison using MapLatencyRunner."""
+"""Run frozen local benefit source modes using MapLatencyRunner."""
 
 import argparse
 import hashlib
@@ -16,7 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "scripts/benchmarks/benefit-source-corpus.tsv"
 RUNNER = ROOT / "scripts/loadtest/MapLatencyRunner.java"
 API_PATH = "/api/v1/maps/stores/in-view/previews/compact?minLat=37.52000&maxLat=37.53000&minLng=127.07000&maxLng=127.08000&limit=2000"
-MODES = ("cached", "direct", "direct", "cached")
+DEFAULT_MODES = ("cached", "direct", "direct", "cached")
+MODE_PROPERTIES = {
+    "cached": ("separate", "cached"),
+    "direct": ("separate", "direct"),  # legacy separate-transaction path
+    "legacy": ("separate", "direct"),
+    "joined": ("joined-read", "cached"),
+}
 
 
 def sha256(path):
@@ -103,6 +109,11 @@ def main():
     parser.add_argument("--warmup", type=int, default=15)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--port", type=int, default=18080)
+    parser.add_argument(
+        "--modes",
+        default=",".join(DEFAULT_MODES),
+        help="comma-separated run order: cached, direct/legacy, joined (default: cached,direct,direct,cached)",
+    )
     args = parser.parse_args()
 
     jar = args.jar.resolve()
@@ -117,16 +128,22 @@ def main():
         parser.error("runner JDK must contain bin/java and bin/javac")
 
     base = f"http://127.0.0.1:{args.port}"
+    modes = tuple(mode.strip() for mode in args.modes.split(",") if mode.strip())
+    if not modes or any(mode not in MODE_PROPERTIES for mode in modes):
+        parser.error("modes must contain cached, direct, legacy, or joined")
     run_summaries = []
     with tempfile.TemporaryDirectory(prefix="benefit-source-runner-") as tmp:
         classes = Path(tmp)
         subprocess.run([str(javac), "-d", str(classes), str(RUNNER)], check=True)
-        for round_number, mode in enumerate(MODES, 1):
+        for round_number, mode in enumerate(modes, 1):
+            read_mode, benefit_source = MODE_PROPERTIES[mode]
             log = (Path("/tmp/itplace-benefit-benchmark") / f"api-{round_number}-{mode}.log").open("wb")
             command = [
                 shutil.which("java") or "java", "-jar", str(jar),
                 f"--server.port={args.port}", "--spring.flyway.enabled=false",
-                "--spring.jpa.hibernate.ddl-auto=none", f"--app.map.partner-benefits-source={mode}",
+                "--spring.jpa.hibernate.ddl-auto=none",
+                f"--app.map.store-preview-benefit-read-mode={read_mode}",
+                f"--app.map.partner-benefits-source={benefit_source}",
             ]
             process = subprocess.Popen(command, env=api_environment(), stdout=log, stderr=subprocess.STDOUT)
             try:
@@ -144,11 +161,15 @@ def main():
                 runner = json.loads(result_path.read_text())
                 combined = {
                     "round": round_number, "mode": mode, "jar_sha256": sha256(jar),
+                    "store_preview_benefit_read_mode": read_mode,
+                    "partner_benefits_source": benefit_source,
                     "corpus_sha256": sha256(CORPUS), "source_sha256": {
                         "PartnerBenefitCacheService.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/PartnerBenefitCacheService.java"),
                         "PartnerBenefitDirectRepository.java": sha256(ROOT / "src/main/java/com/itplace/userapi/benefit/repository/PartnerBenefitDirectRepository.java"),
                         "PartnerBenefitDirectRow.java": sha256(ROOT / "src/main/java/com/itplace/userapi/benefit/repository/PartnerBenefitDirectRow.java"),
                         "StoreRepository.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/repository/StoreRepository.java"),
+                        "StorePreviewQueryService.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/StorePreviewQueryService.java"),
+                        "StoreServiceImpl.java": sha256(ROOT / "src/main/java/com/itplace/userapi/map/service/StoreServiceImpl.java"),
                         "application.yml": sha256(ROOT / "src/main/resources/application.yml"),
                     },
                     "stats_before": before, "stats_after": after, "runner": runner,
@@ -156,7 +177,7 @@ def main():
                 path = output / f"evidence-{round_number}-{mode}.json"
                 path.write_text(json.dumps(combined, indent=2) + "\n")
                 measurement = runner["measurement"]
-                print(f"round {round_number}/4 {mode}: completed={measurement['completed']} errors={measurement['errors']} p95_ms={measurement['p95_ms']}", flush=True)
+                print(f"round {round_number}/{len(modes)} {mode}: completed={measurement['completed']} errors={measurement['errors']} p95_ms={measurement['p95_ms']}", flush=True)
                 run_summaries.append(str(path))
             finally:
                 process.terminate()
