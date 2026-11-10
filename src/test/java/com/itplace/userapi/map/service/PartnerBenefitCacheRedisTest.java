@@ -12,6 +12,7 @@ import com.itplace.userapi.benefit.entity.Benefit;
 import com.itplace.userapi.benefit.repository.BenefitCarrierPolicyRepository;
 import com.itplace.userapi.benefit.repository.BenefitRepository;
 import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
+import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRepository;
 import com.itplace.userapi.common.redis.CacheConfig;
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.partner.entity.Partner;
@@ -208,7 +209,8 @@ class PartnerBenefitCacheRedisTest {
 
     private PartnerBenefitCacheService service(BenefitRepository repository) {
         return new PartnerBenefitCacheService(repository, mock(BenefitCarrierPolicyRepository.class),
-                mock(CarrierTierBenefitRepository.class), manager, factory, statistics, transactions);
+                mock(CarrierTierBenefitRepository.class), manager, factory, statistics, transactions,
+                mock(PartnerBenefitDirectRepository.class));
     }
 
     @Test

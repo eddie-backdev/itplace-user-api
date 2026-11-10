@@ -2,11 +2,13 @@ package com.itplace.userapi.map.service;
 
 import com.itplace.userapi.benefit.entity.Benefit;
 import com.itplace.userapi.benefit.entity.BenefitCarrierPolicy;
-import com.itplace.userapi.benefit.service.MembershipDisplayName;
 import com.itplace.userapi.benefit.entity.CarrierTierBenefit;
+import com.itplace.userapi.benefit.service.MembershipDisplayName;
 import com.itplace.userapi.benefit.repository.BenefitCarrierPolicyRepository;
 import com.itplace.userapi.benefit.repository.BenefitRepository;
 import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
+import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRepository;
+import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRow;
 import com.itplace.userapi.benefit.support.BenefitContextSplitter;
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.dto.response.TierBenefitDto;
@@ -14,15 +16,18 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.support.NullValue;
@@ -68,6 +73,8 @@ public class PartnerBenefitCacheService {
     private final RedisConnectionFactory redisConnectionFactory;
     private final CacheStatisticsCollector statistics;
     private final PlatformTransactionManager transactionManager;
+    private final PartnerBenefitDirectRepository directRepository;
+    @Value("${app.map.partner-benefits-source:cached}") private String benefitsSource = "cached";
     // 완료 후 즉시 제거한다. 혜택 데이터 L1이 아니라 진행 중인 load만 최대 1,024개 공유한다.
     private final Map<LoadKey, CompletableFuture<List<BenefitCacheDto>>> inFlight = new HashMap<>();
 
@@ -75,6 +82,10 @@ public class PartnerBenefitCacheService {
     public Map<Long, List<BenefitCacheDto>> getBenefitsBatch(List<Long> partnerIds) {
         List<Long> uniqueIds = partnerIds.stream().distinct().toList();
         if (uniqueIds.isEmpty()) return Map.of();
+        if ("direct".equalsIgnoreCase(benefitsSource)) return loadDirectFromSource(uniqueIds);
+        if (!"cached".equalsIgnoreCase(benefitsSource)) {
+            throw new IllegalStateException("app.map.partner-benefits-source must be cached or direct");
+        }
         Cache cache = cacheManager.getCache(CACHE_NAME);
         CacheRead read = readCachedBenefits(cache, uniqueIds);
         Map<Long, List<BenefitCacheDto>> result = new HashMap<>(read.values());
@@ -165,6 +176,87 @@ public class PartnerBenefitCacheService {
         transaction.setTimeout(5);
         // readOnly=false가 source를 선택한다. replica lag로 갱신 전 혜택이 다시 캐싱되는 것을 방지한다.
         return transaction.execute(status -> loadBenefits(partnerIds));
+    }
+
+    private Map<Long, List<BenefitCacheDto>> loadDirectFromSource(List<Long> partnerIds) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.setTimeout(5);
+        return transaction.execute(status -> assembleDirectRows(partnerIds,
+                directRepository.findRowsByPartnerIds(partnerIds)));
+    }
+
+    private Map<Long, List<BenefitCacheDto>> assembleDirectRows(
+            List<Long> partnerIds, List<PartnerBenefitDirectRow> rows
+    ) {
+        Map<Long, DirectBenefit> benefits = new LinkedHashMap<>();
+        for (PartnerBenefitDirectRow row : rows) {
+            if (Boolean.FALSE.equals(row.getBenefitActive())) continue;
+            DirectBenefit benefit = benefits.computeIfAbsent(row.getBenefitId(), ignored -> new DirectBenefit(row));
+            if (row.getPolicyId() == null || Boolean.FALSE.equals(row.getPolicyActive())) continue;
+            benefit.addPolicy(row);
+        }
+        Map<Long, List<BenefitCacheDto>> result = new HashMap<>();
+        partnerIds.forEach(id -> result.put(id, new ArrayList<>()));
+        benefits.values().forEach(benefit -> {
+            BenefitCacheDto dto = benefit.toDto();
+            result.computeIfAbsent(benefit.partnerId, ignored -> new ArrayList<>()).add(dto);
+        });
+        return result;
+    }
+
+    private static final class DirectBenefit {
+        private final Long benefitId;
+        private final Long partnerId;
+        private final String benefitName;
+        private final com.itplace.userapi.benefit.entity.enums.MainCategory mainCategory;
+        private final String partnerName;
+        private final Map<Long, PartnerBenefitDirectRow> policies = new LinkedHashMap<>();
+        private final List<TierBenefitDto> tiers = new ArrayList<>();
+        private final Set<Long> seenTiers = new HashSet<>();
+
+        private DirectBenefit(PartnerBenefitDirectRow row) {
+            benefitId = row.getBenefitId();
+            partnerId = row.getPartnerId();
+            benefitName = row.getBenefitName();
+            mainCategory = row.getMainCategory();
+            partnerName = row.getPartnerName();
+        }
+
+        private void addPolicy(PartnerBenefitDirectRow row) {
+            policies.putIfAbsent(row.getPolicyId(), row);
+            if (row.getTierId() != null && seenTiers.add(row.getTierId())) {
+                BenefitContextSplitter.SplitContext split = BenefitContextSplitter.split(row.getContext());
+                tiers.add(TierBenefitDto.builder().benefitId(benefitId).carrier(row.getCarrier())
+                        .grade(row.getGrade()).context(row.getContext())
+                        .onlineContext(split.onlineContext()).offlineContext(split.offlineContext()).build());
+            }
+        }
+
+        private BenefitCacheDto toDto() {
+            PartnerBenefitDirectRow representative = policies.values().stream().findFirst().orElse(null);
+            String sourceName = representative == null || representative.getCarrierBenefitName() == null
+                    ? benefitName : representative.getCarrierBenefitName();
+            String displayName = MembershipDisplayName.commonName(sourceName, partnerName);
+            String fullName = representative == null ? benefitName : MembershipDisplayName.fullName(
+                    com.itplace.userapi.benefit.entity.BenefitCarrierPolicy.builder()
+                            .membershipOptionType(representative.getMembershipOptionType()).build(),
+                    representative.getCarrierBenefitName() == null || representative.getCarrierBenefitName().isBlank()
+                            ? benefitName : representative.getCarrierBenefitName(),
+                    partnerName);
+            var offlineUsage = policies.values().stream().map(PartnerBenefitDirectRow::getUsageType)
+                    .filter(type -> type == com.itplace.userapi.benefit.entity.enums.UsageType.OFFLINE
+                            || type == com.itplace.userapi.benefit.entity.enums.UsageType.BOTH)
+                    .findFirst();
+            var usage = offlineUsage.orElseGet(() -> policies.values().stream()
+                    .findFirst().map(PartnerBenefitDirectRow::getUsageType).orElse(null));
+            return new BenefitCacheDto(benefitId,
+                    representative == null ? benefitName : fullName,
+                    displayName,
+                    representative == null ? null : representative.getMembershipOptionType(),
+                    representative == null ? null : representative.getSourceOptionLabel(),
+                    usage, mainCategory, tiers);
+        }
     }
 
     private boolean writeCachedBenefits(Cache cache, String generation, Map<Long, List<BenefitCacheDto>> loaded) {
