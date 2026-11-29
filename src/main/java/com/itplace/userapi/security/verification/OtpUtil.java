@@ -36,8 +36,7 @@ public class OtpUtil {
 
     private final StringRedisTemplate redisTemplate;
 
-    //    @Value("${otp.ttl.minutes}")
-    private static final long ttlInMinutes = 3;
+    public static final long EMAIL_OTP_TTL_MINUTES = 3;
 
     /**
      * 지정된 키(전화번호 또는 이메일)에 대한 OTP를 생성하고 Redis에 저장합니다.
@@ -49,7 +48,7 @@ public class OtpUtil {
     public String generateAndCacheOtp(String key, String prefix) {
         String otp = String.format("%06d", random.nextInt(1_000_000));
         String redisKey = prefix + key;
-        redisTemplate.opsForValue().set(redisKey, otp, Duration.ofMinutes(ttlInMinutes));
+        redisTemplate.opsForValue().set(redisKey, otp, Duration.ofMinutes(EMAIL_OTP_TTL_MINUTES));
         return otp;
     }
 
@@ -74,7 +73,7 @@ public class OtpUtil {
                 List.of(redisKey, attemptKey),
                 otp,
                 Integer.toString(MAX_OTP_ATTEMPTS),
-                Long.toString(Duration.ofMinutes(ttlInMinutes).toMillis())
+                Long.toString(Duration.ofMinutes(EMAIL_OTP_TTL_MINUTES).toMillis())
         );
         return Long.valueOf(1L).equals(result);
     }

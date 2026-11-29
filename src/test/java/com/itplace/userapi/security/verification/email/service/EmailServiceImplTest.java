@@ -17,10 +17,15 @@ import com.itplace.userapi.security.verification.email.dto.request.EmailVerifica
 import com.itplace.userapi.user.repository.UserRepository;
 import java.util.Optional;
 import java.util.Properties;
+import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.util.concurrent.TimeUnit;
 import jakarta.mail.Message;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.Multipart;
+import jakarta.mail.BodyPart;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -119,19 +124,47 @@ class EmailServiceImplTest {
     }
 
     @Test
-    void sendUsesConfiguredMimeFromWhileKeepingRecipientSeparate() throws Exception {
+    void sendSerializesConfiguredFromAlternativeBodiesAndInlineBrand() throws Exception {
         EmailVerificationRequest request = new EmailVerificationRequest();
         request.setEmail("recipient@example.com");
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         ReflectionTestUtils.setField(emailService, "mailFrom", "verified-sender@example.com");
         when(javaMailSender.createMimeMessage()).thenReturn(message);
-        when(otpUtil.generateEmailOtp("recipient@example.com")).thenReturn("123456");
+        when(otpUtil.generateEmailOtp("recipient@example.com")).thenReturn("001234");
 
         emailService.send(request, "127.0.0.1");
 
         assertThat(message.getRecipients(Message.RecipientType.TO)[0].toString())
                 .isEqualTo("recipient@example.com");
-        assertThat(message.getFrom()[0].toString()).isEqualTo("verified-sender@example.com");
+        ByteArrayOutputStream serialized = new ByteArrayOutputStream();
+        message.writeTo(serialized);
+        MimeMessage parsed = new MimeMessage(Session.getInstance(new Properties()),
+                new ByteArrayInputStream(serialized.toByteArray()));
+        InternetAddress from = (InternetAddress) parsed.getFrom()[0];
+        assertThat(from.getAddress()).isEqualTo("verified-sender@example.com");
+        assertThat(from.getPersonal()).isEqualTo("IT:PLACE");
+        assertThat(parsed.getSubject()).isEqualTo("[IT:PLACE] 이메일 인증번호 안내");
+        assertThat(parsed.getSubject()).doesNotContain("001234");
+        assertThat(parsed.getContentType()).startsWith("multipart/related");
+        Multipart related = (Multipart) parsed.getContent();
+        assertThat(related.getCount()).isEqualTo(2);
+        BodyPart body = related.getBodyPart(0);
+        assertThat(body.isMimeType("multipart/alternative")).isTrue();
+        Multipart alternatives = (Multipart) body.getContent();
+        assertThat(alternatives.getCount()).isEqualTo(2);
+
+        BodyPart plain = alternatives.getBodyPart(0);
+        BodyPart html = alternatives.getBodyPart(1);
+        assertThat(plain.isMimeType("text/plain")).isTrue();
+        assertThat(html.isMimeType("text/html")).isTrue();
+        assertThat((String) plain.getContent()).contains("001234", "3분", "인증 화면", "support@itplace.click", "IT:PLACE");
+        assertThat((String) html.getContent()).contains(">001234<", "3분", "IT:PLACE", "cid:itplace-brand")
+                .doesNotContain("{{code}}", "{{minutes}}");
+
+        BodyPart logo = related.getBodyPart(1);
+        assertThat(logo.isMimeType("image/png")).isTrue();
+        assertThat(logo.getDisposition()).isEqualToIgnoringCase("inline");
+        assertThat(logo.getHeader("Content-ID")).containsExactly("<itplace-brand>");
         verify(javaMailSender).send(message);
     }
 
