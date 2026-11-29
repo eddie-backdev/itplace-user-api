@@ -10,13 +10,17 @@ import static org.mockito.ArgumentMatchers.any;
 
 import com.itplace.userapi.security.abuse.AuthenticationAbuseProtectionService;
 import com.itplace.userapi.security.abuse.AuthenticationAbuseProtectionService.VerificationChannel;
-import com.itplace.userapi.security.verification.OtpUtil;
 import com.itplace.userapi.security.exception.EmailVerificationException;
+import com.itplace.userapi.security.verification.OtpUtil;
 import com.itplace.userapi.security.verification.email.dto.request.EmailConfirmRequest;
 import com.itplace.userapi.security.verification.email.dto.request.EmailVerificationRequest;
 import com.itplace.userapi.user.repository.UserRepository;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -26,6 +30,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.MailSendException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class EmailServiceImplTest {
@@ -101,8 +106,7 @@ class EmailServiceImplTest {
     void emailProviderFailureDeletesOtpAndDoesNotCreateVerifiedMarker() {
         EmailVerificationRequest request = new EmailVerificationRequest();
         request.setEmail("hong@example.com");
-        jakarta.mail.internet.MimeMessage message = new jakarta.mail.internet.MimeMessage(
-                jakarta.mail.Session.getInstance(new java.util.Properties()));
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         when(javaMailSender.createMimeMessage()).thenReturn(message);
         when(otpUtil.generateEmailOtp("hong@example.com")).thenReturn("123456");
         doThrow(new MailSendException("mail provider unavailable")).when(javaMailSender).send(message);
@@ -112,6 +116,38 @@ class EmailServiceImplTest {
 
         verify(redisTemplate).delete("email:hong@example.com");
         verify(redisTemplate, never()).opsForValue();
+    }
+
+    @Test
+    void sendUsesConfiguredMimeFromWhileKeepingRecipientSeparate() throws Exception {
+        EmailVerificationRequest request = new EmailVerificationRequest();
+        request.setEmail("recipient@example.com");
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+        ReflectionTestUtils.setField(emailService, "mailFrom", "verified-sender@example.com");
+        when(javaMailSender.createMimeMessage()).thenReturn(message);
+        when(otpUtil.generateEmailOtp("recipient@example.com")).thenReturn("123456");
+
+        emailService.send(request, "127.0.0.1");
+
+        assertThat(message.getRecipients(Message.RecipientType.TO)[0].toString())
+                .isEqualTo("recipient@example.com");
+        assertThat(message.getFrom()[0].toString()).isEqualTo("verified-sender@example.com");
+        verify(javaMailSender).send(message);
+    }
+
+    @Test
+    void sendLeavesMimeFromUnsetWhenNoExplicitSenderIsConfigured() throws Exception {
+        EmailVerificationRequest request = new EmailVerificationRequest();
+        request.setEmail("recipient@example.com");
+        jakarta.mail.internet.MimeMessage message = new jakarta.mail.internet.MimeMessage(
+                jakarta.mail.Session.getInstance(new java.util.Properties()));
+        when(javaMailSender.createMimeMessage()).thenReturn(message);
+        when(otpUtil.generateEmailOtp("recipient@example.com")).thenReturn("123456");
+
+        emailService.send(request, "127.0.0.1");
+
+        assertThat(message.getFrom()).isNull();
+        verify(javaMailSender).send(message);
     }
 
     @Test

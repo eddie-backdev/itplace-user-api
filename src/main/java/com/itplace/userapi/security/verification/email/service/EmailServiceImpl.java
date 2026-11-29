@@ -17,12 +17,16 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
+    @Value("${app.mail.from:}")
+    private String mailFrom;
+
     private final JavaMailSender javaMailSender;
     private final StringRedisTemplate redisTemplate;
     private final UserRepository userRepository;
@@ -43,6 +47,10 @@ public class EmailServiceImpl implements EmailService {
 
         try {
             MimeMessageHelper mimeMessageHelper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
+
+            if (mailFrom != null && !mailFrom.isBlank()) {
+                mimeMessageHelper.setFrom(mailFrom);
+            }
 
             // 메일을 받을 수신자 설정
             mimeMessageHelper.setTo(email); // 파라미터로 받은 이메일 주소 사용

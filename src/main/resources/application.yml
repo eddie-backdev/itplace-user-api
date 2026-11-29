@@ -55,14 +55,15 @@ spring:
             user-name-attribute: id
 
   mail:
-    host: smtp.gmail.com
-    port: 587
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
     properties:
       mail:
         smtp:
           auth: true
           starttls:
             enable: true
+            required: true
 
 elasticsearch:
   scheme: http
@@ -75,6 +76,8 @@ google:
       url: https://www.google.com/recaptcha/api/siteverify
 
 app:
+  mail:
+    from: ${MAIL_FROM:}
   internal:
     api-key: ${INTERNAL_API_KEY:}
   benefit-cache:
