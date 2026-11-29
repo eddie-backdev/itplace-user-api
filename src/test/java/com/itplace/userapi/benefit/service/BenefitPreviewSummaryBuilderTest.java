@@ -26,8 +26,12 @@ class BenefitPreviewSummaryBuilderTest {
         BenefitOffer offer = new BenefitOffer("tuesday", "화요일 혜택", null, UsageType.OFFLINE,
                 List.of("SKT_LITE"), true, List.of("신선식품"), List.of("매주 화요일"), List.of(), List.of(), List.of(), List.of(),
                 null, List.of(
-                fact("DISCOUNT_RATE", "10", "MAX"), fact("MIN_SPEND", "10000", "MIN"),
-                fact("USAGE_LIMIT", "1", null, "DAY", "VIP_CHOICE")));
+                new BenefitFact("DISCOUNT_RATE", new BigDecimal("10"), "PERCENT", null,
+                        null, null, null, "MAX", "최대 10% 할인", null),
+                new BenefitFact("MIN_SPEND", new BigDecimal("10000"), "KRW", null,
+                        null, null, null, "MIN", "10,000원 이상 결제", null),
+                new BenefitFact("USAGE_LIMIT", new BigDecimal("1"), "COUNT", "DAY", null, null,
+                        "KT:VIP_CHOICE", "MAX", "VIP 초이스 연 1회", null)));
         BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
                 List.of(offer), OfferResolution.SINGLE, null);
         CarrierTierBenefit linked = tier("tuesday", Grade.SKT_LITE, "화요일 할인\n회원 초이스 한도");
@@ -37,9 +41,9 @@ class BenefitPreviewSummaryBuilderTest {
 
         assertThat(summary).isNotNull();
         assertThat(summary.offerKey()).isEqualTo("tuesday");
-        assertThat(summary.title()).isEqualTo("최대 10% 할인");
-        assertThat(summary.condition()).contains("신선식품", "매주 화요일", "최소 10000원 이상 결제");
-        assertThat(summary.limit()).contains("VIP 초이스 통합 1회/일");
+        assertThat(summary.title()).isEqualTo("화요일 할인\n회원 초이스 한도");
+        assertThat(summary.condition()).contains("신선식품", "매주 화요일", "10,000원 이상 결제");
+        assertThat(summary.limit()).contains("VIP 초이스 연 1회");
         assertThat(summary.grades()).containsExactly("SKT_LITE");
         assertThat(summary.version()).isEqualTo("1");
         assertThat(summary.condition()).doesNotContain("다른 혜택");
@@ -81,6 +85,49 @@ class BenefitPreviewSummaryBuilderTest {
         var summary = builder.build(conditions, List.of(), Carrier.SKT, List.of());
 
         assertThat(summary).isNotNull();
+        assertThat(summary.limit()).isEmpty();
+    }
+
+    @Test
+    void doesNotPromoteTierOrProductConditionsToTheHeadlineWithoutARewardFact() {
+        BenefitOffer offer = new BenefitOffer("membership", "상시혜택",
+                "사이즈업 금액이 600원을 초과하는 경우, 600원 할인 후 차액을 결제하여 이용 가능", UsageType.OFFLINE,
+                List.of("SKT_SILVER"), false, List.of("특정 메뉴 주문 시"), List.of("평일 한정"),
+                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(fact("DISCOUNT_AMOUNT", "600", "EXACT")));
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(offer), OfferResolution.SINGLE, null);
+
+        var summary = builder.build(conditions, List.of(tier("membership", Grade.SKT_SILVER,
+                "음료 사이즈 업")), Carrier.SKT, List.of());
+
+        assertThat(summary.title()).isEqualTo("음료 사이즈 업");
+        assertThat(summary.condition()).contains("특정 메뉴 주문 시", "평일 한정");
+    }
+
+    @Test
+    void generalGradePreviewDoesNotInheritVipClausesFromAnAllGradesOffer() {
+        String general = "QED 직영아카데미 3만원 할인";
+        String vip = "백야드 판교 숏게임 1시간 무료는 지점에 사전 예약 후 이용 가능합니다.";
+        BenefitOffer academy = new BenefitOffer("qed-academy", "상시혜택", "VIP 30,000원 할인",
+                UsageType.OFFLINE, List.of(), true, List.of(), List.of(vip), List.of(), List.of(), List.of(), List.of(),
+                null, List.of(new BenefitFact("DISCOUNT_AMOUNT", new BigDecimal("30000"), "KRW", null,
+                        null, null, null, "EXACT", "VIP 30,000원 할인", null),
+                        new BenefitFact("MIN_SPEND", new BigDecimal("50000"), "KRW", null,
+                                null, null, null, "MIN", "VIP 고객 5만원 이상 결제 시", null),
+                        new BenefitFact("USAGE_LIMIT", BigDecimal.ONE, "COUNT", "DAY", null, null, null,
+                                "MAX", "VIP 고객 1일 1회", null)));
+        BenefitOffer backyard = new BenefitOffer("qed-backyard", "VIP/VVIP", vip, UsageType.OFFLINE,
+                List.of("KT_VIP", "KT_VVIP"), false, List.of(), List.of(vip), List.of(), List.of(), List.of(), List.of());
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(academy, backyard), OfferResolution.SCOPED, null);
+
+        var summary = builder.build(conditions, List.of(
+                tier("qed-academy", Grade.KT_GENERAL, general),
+                tier("qed-backyard", Grade.KT_VIP, vip)), Carrier.KT, List.of(Grade.KT_GENERAL));
+
+        assertThat(summary.title()).isEqualTo(general);
+        assertThat(summary.condition()).doesNotContain("VIP", "백야드", "50,000원");
         assertThat(summary.limit()).isEmpty();
     }
 

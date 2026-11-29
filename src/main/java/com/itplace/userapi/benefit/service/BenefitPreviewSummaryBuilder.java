@@ -50,6 +50,11 @@ public class BenefitPreviewSummaryBuilder {
 
         List<CarrierTierBenefit> linkedTiers = tiers.stream().filter(t -> offer.key().equals(t.getOfferKey()))
                 .filter(t -> requestedGrades.isEmpty() || requestedGrades.contains(t.getGrade())).toList();
+        boolean ambiguousTierContext = tiers.stream().filter(t -> offer.key().equals(t.getOfferKey()))
+                .map(CarrierTierBenefit::getContext).filter(java.util.Objects::nonNull)
+                .map(String::trim).filter(s -> !s.isBlank()).distinct().count() > 1;
+        boolean ambiguousSummaryScope = ambiguousTierContext
+                || conditions.offers().size() > 1 && Boolean.TRUE.equals(offer.allGrades());
         List<String> grades = offer.gradeCodes();
         boolean allGrades = Boolean.TRUE.equals(offer.allGrades());
         if (!linkedTiers.isEmpty() && grades.isEmpty() && !allGrades) {
@@ -57,14 +62,14 @@ public class BenefitPreviewSummaryBuilder {
                     .map(Grade::getCode).distinct().toList();
         }
         List<BenefitFact> facts = offer.facts();
-        String reward = BenefitFactFormatter.format(facts.stream().filter(f -> isReward(f.type())).toList())
-                .stream().findFirst().orElse(null);
-        String linkedContext = linkedTiers.stream().map(CarrierTierBenefit::getContext).filter(java.util.Objects::nonNull)
-                .map(String::trim).filter(s -> !s.isBlank()).findFirst().orElse("");
-        String linkedHeadline = linkedContext.lines().map(String::trim).filter(s -> !s.isBlank()).findFirst().orElse("");
-        List<String> productScopes = offer.products().stream().map(BenefitPreviewSummaryBuilder::brief)
+        List<String> linkedContexts = linkedTiers.stream().map(CarrierTierBenefit::getContext)
+                .filter(java.util.Objects::nonNull).map(String::trim).filter(s -> !s.isBlank()).distinct().toList();
+        String linkedContext = linkedContexts.size() == 1 ? linkedContexts.get(0) : "";
+        List<String> productScopes = (ambiguousSummaryScope ? List.<String>of() : offer.products()).stream()
+                .map(BenefitPreviewSummaryBuilder::brief)
                 .filter(BenefitPreviewSummaryBuilder::isCompactScope).toList();
-        List<String> availabilityScopes = offer.availability().stream().map(BenefitPreviewSummaryBuilder::brief)
+        List<String> availabilityScopes = (ambiguousSummaryScope ? List.<String>of() : offer.availability()).stream()
+                .map(BenefitPreviewSummaryBuilder::brief)
                 .filter(BenefitPreviewSummaryBuilder::isCompactScope).toList();
         boolean omittedSourceScope = !offer.products().isEmpty() && productScopes.isEmpty()
                 || !offer.availability().isEmpty() && availabilityScopes.isEmpty();
@@ -72,11 +77,11 @@ public class BenefitPreviewSummaryBuilder {
         String availability = availabilityScopes.stream().findFirst().orElse("");
         boolean genericTitle = offer.title() == null || offer.title().isBlank()
                 || offer.title().matches("(?i)(할인형|적립형|혜택|포인트 사용)(?:\\s*[—-].*)?");
-        String title = firstText(reward,
-                linkedHeadline.contains("1천 원당") || linkedHeadline.contains("원당") ? brief(linkedHeadline) : null,
-                genericTitle ? null : brief(offer.title()), brief(linkedHeadline), product, availability, "혜택 상세 보기");
+        // Headline only source text scoped to this offer; never synthesize one from parsed facts or conditions.
+        String title = firstText(linkedContext, ambiguousSummaryScope ? null : offer.sourceText(),
+                genericTitle ? null : offer.title(), "혜택 상세 보기");
         List<String> linkedNotes = linkedContext.lines().skip(1).map(String::trim).filter(s -> !s.isBlank()).toList();
-        List<String> minSpend = BenefitFactFormatter.format(facts.stream()
+        List<String> minSpend = sourceClauses(ambiguousSummaryScope ? List.of() : facts.stream()
                 .filter(f -> "MIN_SPEND".equals(f.type())).toList());
         List<String> details = Stream.of(product, availability).filter(s -> !s.isBlank())
                 .filter(s -> !s.contains(title) && !title.contains(s))
@@ -85,16 +90,17 @@ public class BenefitPreviewSummaryBuilder {
         details.addAll(linkedNotes.stream().map(BenefitPreviewSummaryBuilder::brief).filter(BenefitPreviewSummaryBuilder::isCompactScope)
                 .filter(s -> !s.equals(title)).toList());
         String condition = boundedConditions(minSpend, details, omittedSourceScope);
-        List<String> typedLimits = BenefitFactFormatter.format(facts.stream()
+        List<String> typedLimits = sourceClauses(ambiguousSummaryScope ? List.of() : facts.stream()
                 .filter(f -> Set.of("USAGE_LIMIT", "SPEND_CAP", "DISCOUNT_CAP").contains(f.type())).toList());
-        String limit = boundedLimits(typedLimits);
+        String limit = join(typedLimits);
         // Untagged tier text is never joined to a parsed offer: only explicitly linked rows can refine grades.
-        return new BenefitPreviewSummary(offer.key(), bounded(title, 60), bounded(condition, 100), bounded(limit, 80),
+        return new BenefitPreviewSummary(offer.key(), title, bounded(condition, 100), bounded(limit, 80),
                 offer.usageType() == null ? UsageType.UNKNOWN : offer.usageType(), grades, allGrades, "1");
     }
 
-    private static boolean isReward(String type) {
-        return Set.of("DISCOUNT_AMOUNT", "DISCOUNT_RATE", "REWARD_RATE", "REWARD_POINTS").contains(type);
+    private static List<String> sourceClauses(List<BenefitFact> facts) {
+        return facts.stream().map(BenefitFact::sourceText).filter(s -> s != null && !s.isBlank())
+                .map(String::trim).distinct().toList();
     }
 
     private static String firstText(String... values) {
@@ -126,18 +132,6 @@ public class BenefitPreviewSummaryBuilder {
             if (join(Stream.concat(kept.stream(), Stream.of(note)).toList()).length() <= 100) kept.add(note);
         }
         return bounded(join(kept), 100);
-    }
-
-    private static String boundedLimits(List<String> values) {
-        String full = join(values);
-        if (full.length() <= 80) return full;
-        List<String> kept = new java.util.ArrayList<>();
-        for (String value : values) {
-            if (join(Stream.concat(kept.stream(), Stream.of(value)).toList()).length() <= 80) kept.add(value);
-        }
-        String note = "기타 이용 조건은 상세에서 확인";
-        if (join(Stream.concat(kept.stream(), Stream.of(note)).toList()).length() <= 80) kept.add(note);
-        return join(kept);
     }
 
     private static String brief(String value) {

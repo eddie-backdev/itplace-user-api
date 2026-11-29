@@ -439,7 +439,7 @@ class PartnerBenefitBrowseServiceTest {
                     assertThat(preview.summary()).satisfies(summary -> {
                         assertThat(summary.offerKey()).isEqualTo("all-online");
                         assertThat(summary.allGrades()).isTrue();
-                        assertThat(summary.title()).isEqualTo("온라인 포인트 사용");
+                        assertThat(summary.title()).isEqualTo("원스토리 포인트 사용");
                     });
                     assertThat(preview.tierBenefits()).isEmpty();
                 }));

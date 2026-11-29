@@ -18,6 +18,7 @@ public final class BenefitFactFormatter {
 
     private static String format(BenefitFact fact) {
         if (fact == null) return "";
+        if (fact.sourceText() != null && !fact.sourceText().isBlank()) return fact.sourceText().trim();
         String qualifier = "MAX".equals(fact.qualifier()) ? "최대 " : "MIN".equals(fact.qualifier()) ? "최소 " : "";
         String value = number(fact.value());
         String sharedLabel = sharedLabel(fact.sharedLimitGroup());

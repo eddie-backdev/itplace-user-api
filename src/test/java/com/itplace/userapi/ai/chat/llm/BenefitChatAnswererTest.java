@@ -111,7 +111,7 @@ class BenefitChatAnswererTest {
     }
 
     @Test
-    void answererUsesStructuredFactsWithoutSendingThemToTheModelWhenNoSourceClauseExists() throws Exception {
+    void answererPreservesSourceFactWithoutSendingItToTheModel() throws Exception {
         OpenAiChatModel model = mock(OpenAiChatModel.class);
         String reason = "이마트24는 1,000원당 50원 할인돼요. 이용 채널은 오프라인이에요.";
         when(model.stream(any(Prompt.class))).thenReturn(response("{\"reason\":\"" + reason
@@ -131,7 +131,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("할인 금액은 얼마고 최대 한도와 사용 횟수는?"), detail, List.of(candidate));
 
-        assertThat(answer.reason()).contains("이마트24", "50원 할인 (1000원당)")
+        assertThat(answer.reason()).contains("이마트24", "1,000원당 50원 할인")
                 .doesNotContain("이용 채널은 오프라인", "1,000원당 50원 할인돼요");
         verifyNoInteractions(model);
     }
@@ -477,7 +477,7 @@ class BenefitChatAnswererTest {
 
             BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("제휴 할인 금액은 얼마야?"), detail, List.of(candidate));
 
-            assertThat(answer.reason()).as(source).contains("6000원 할인");
+            assertThat(answer.reason()).as(source).contains(source);
         }
     }
 
@@ -539,7 +539,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("파고다토쿨 KT 혜택 내용이 뭐야?"), detail, List.of(pagoda));
 
-        assertThat(answer.reason()).contains("10000원 할인")
+        assertThat(answer.reason()).contains("전화/화상영어 1만원 할인")
                 .doesNotContain("영어사용국", "정규 1개월 20분");
     }
 
@@ -693,7 +693,7 @@ class BenefitChatAnswererTest {
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("이마트24 할인은 얼마야?"), detail, List.of(candidate));
 
         assertThat(answer.candidateKeys()).containsExactly(candidate.getCandidateKey());
-        assertThat(answer.reason()).isEqualTo("이마트24 LG유플러스 우수 혜택은 50원 할인 (1000원당)입니다. 자세한 이용 조건은 혜택 카드에서 확인해 주세요.")
+        assertThat(answer.reason()).isEqualTo("이마트24 LG유플러스 우수 혜택은 1,000원당 50원 할인입니다. 자세한 이용 조건은 혜택 카드에서 확인해 주세요.")
                 .doesNotContain("200000", "20만원", "1회");
         verifyNoInteractions(model);
     }
@@ -719,7 +719,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("1만원 결제하면 이마트24 할인은 얼마야?"), detail, List.of(candidate));
 
-        assertThat(answer.reason()).contains("이마트24", "50원 할인 (1000원당)")
+        assertThat(answer.reason()).contains("이마트24", "1,000원당 50원 할인")
                 .doesNotContain("VIP 혜택은 50원 할인입니다");
         verifyNoInteractions(model);
     }
@@ -1028,7 +1028,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("최소 결제 금액과 총 이용 횟수 알려줘"), detail, List.of(candidate));
 
-        assertThat(answer.reason()).contains("20000원 이상 결제", "3회/총").doesNotContain("/월");
+        assertThat(answer.reason()).contains("2만원 이상 결제", "총 3회").doesNotContain("/월");
     }
 
     @Test
@@ -1053,7 +1053,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(request("월·연 이용 횟수 비교"), compare, List.of(kt, skt));
 
-        assertThat(answer.reason()).contains("CGV KT VIP은 1회/월", "CGV SK텔레콤 Gold은 2회/년")
+        assertThat(answer.reason()).contains("CGV KT VIP은 월 1회", "CGV SK텔레콤 Gold은 연 2회")
                 .doesNotContain("1회/년", "2회/월");
     }
 
@@ -1279,9 +1279,9 @@ class BenefitChatAnswererTest {
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(
                 request("KT알파 쇼핑 할인 혜택은 얼마고 어떤 조건이야?"), detail, List.of(regular, birthday));
 
-        assertThat(answer.reason()).contains("생일혜택", "10000원 할인")
+        assertThat(answer.reason()).contains("생일혜택", "1만원 할인")
                 .doesNotContain("월 1회, 연 1회", "1회/월, 1회/년");
-        assertThat(answer.reason().indexOf("생일혜택")).isLessThan(answer.reason().indexOf("10000원 할인"));
+        assertThat(answer.reason().indexOf("생일혜택")).isLessThan(answer.reason().indexOf("1만원 할인"));
     }
 
     @Test
@@ -1357,7 +1357,7 @@ class BenefitChatAnswererTest {
                 request("부산엑스더스카이 멤버십 혜택 중 SK텔레콤 VIP가 받을 수 있는 항목은 뭐야?"),
                 detail, List.of(discount, accumulation));
 
-        assertThat(answer.reason()).contains("할인형", "17400원 할인 한도", "적립형", usageSource)
+        assertThat(answer.reason()).contains("할인형", "최대 할인 가능: 결제 건당 최대 17,400원", "적립형", usageSource)
                 .doesNotContain("적립형 — VIP/Gold/Silver: 1회/일, 최대 17400원 할인 한도", "17400포인트 적립");
     }
 
@@ -1477,7 +1477,7 @@ class BenefitChatAnswererTest {
 
         BenefitChatAnswerer.ChatAnswer count = answerer.answer(
                 request("부산엑스더스카이 이용 횟수 제한은 몇 회인가요?"), detail, List.of(candidate));
-        assertThat(count.reason()).contains("1회/일");
+        assertThat(count.reason()).contains("횟수 제한: 1일 1회");
     }
 
     @Test
@@ -1564,7 +1564,7 @@ class BenefitChatAnswererTest {
         BenefitChatAnswerer.ChatAnswer answer = answerer.answer(
                 request("인천공항 고메브릿지 푸드코트 혜택이 몇 퍼센트 할인인지, 추가 제한도 있는지 알려줘."), detail, List.of(candidate));
 
-        assertThat(answer.reason()).contains("15% 할인", "10000원 이상 결제", "1회/월");
+        assertThat(answer.reason()).contains("15% 할인(1만원 이상 결제 시)", "월 1회");
     }
 
     @Test
