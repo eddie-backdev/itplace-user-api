@@ -36,7 +36,7 @@ class ReferenceDataServicePostgresTest {
         jdbc.update("INSERT INTO membership_grade_alias VALUES ('SKT','PLATINUM','SKT_PLATINUM')");
         jdbc.update("INSERT INTO membership_grade_match VALUES ('SKT','SKT_GOLD','SKT_PLATINUM')");
         jdbc.update("INSERT INTO membership_program VALUES ('BASIC_BENEFIT','기본 혜택',10,true)");
-        jdbc.update("INSERT INTO partner_category VALUES ('푸드','음식·카페',50,true)");
+        jdbc.update("INSERT INTO partner_category VALUES ('푸드','음식·카페',50,true),('교육','교육',60,true)");
         jdbc.update("INSERT INTO partner_category_alias VALUES ('SKT','카페','푸드'),('KT','카페','교육')");
         references = new ReferenceDataService(jdbc);
     }
@@ -54,7 +54,7 @@ class ReferenceDataServicePostgresTest {
     }
 
     @Test void categoryAliasesAreCarrierScopedAndResolveOnlyToActiveCanonicalCategories() {
-        jdbc.update("INSERT INTO partner_category VALUES ('교육','교육',60,true),('폐지','폐지',70,false)");
+        jdbc.update("INSERT INTO partner_category VALUES ('폐지','폐지',70,false)");
         jdbc.update("INSERT INTO partner_category_alias VALUES ('SKT','OLD','폐지')");
 
         assertThat(references.resolveCategoryAlias(Carrier.SKT, " 카페 ")).isEqualTo("푸드");
