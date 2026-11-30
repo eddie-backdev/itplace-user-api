@@ -93,4 +93,11 @@ public class ReferenceDataService {
     public boolean isActiveCategory(String code) {
         return code != null && jdbc.query("SELECT active FROM partner_category WHERE code=?", rs -> rs.next() && rs.getBoolean(1), code);
     }
+    public String resolveCategoryAlias(Carrier carrier, String label) {
+        if (carrier == null || label == null || label.isBlank()) return null;
+        return jdbc.query("SELECT CASE WHEN count(DISTINCT a.category_code)=1 THEN min(a.category_code) END "
+                        + "FROM partner_category_alias a JOIN partner_category c ON c.code=a.category_code AND c.active "
+                        + "WHERE a.carrier_code=? AND upper(trim(a.source_label))=upper(trim(?))",
+                rs -> rs.next() ? rs.getString(1) : null, carrier.name(), label);
+    }
 }

@@ -270,7 +270,8 @@ public class PostgresBenefitSearchRepository {
     private static String listFilters(MainCategory main,String category,UsageType usage,List<Carrier> carriers) {
         StringBuilder sql=new StringBuilder();
         if(main!=null) sql.append(" AND d.metadata->>'mainCategory'=?");
-        if(category!=null&&!category.isBlank()) sql.append(" AND lower(d.metadata->>'category')=lower(?)");
+        if(category!=null&&!category.isBlank()) sql.append(" AND EXISTS (SELECT 1 FROM partner category_partner " +
+                "WHERE category_partner.partnerId=b.partnerId AND lower(category_partner.category)=lower(?))");
         if(usage!=null) sql.append(" AND p.usageType IN (?,?)");
         if(carriers!=null&&!carriers.isEmpty()) sql.append(" AND p.carrier=ANY(string_to_array(?, ','))");
         return sql.toString();

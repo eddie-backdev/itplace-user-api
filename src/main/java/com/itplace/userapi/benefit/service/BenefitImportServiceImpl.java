@@ -31,12 +31,14 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,7 +71,8 @@ public class BenefitImportServiceImpl implements BenefitImportService {
     @Transactional
     public BenefitSnapshotImportResponse importSnapshot(BenefitSnapshotImportRequest request, String apiKey) {
         validateInternalKey(apiKey);
-        validateReferenceCodes(request);
+        Map<String, Optional<String>> categoryCache = new HashMap<>();
+        validateReferenceCodes(request, categoryCache);
 
         LocalDateTime crawledAt = Objects.requireNonNull(
                 request.getCrawledAt(),
@@ -97,7 +100,7 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items = request.getBenefits();
         Map<String, BenefitCarrierPolicy> policyBySourceKey = findPoliciesBySourceKey(request.getCarrier(), items);
         validateTierGrades(request, policyBySourceKey);
-        Map<String, Partner> partnerByName = upsertPartners(items);
+        Map<String, Partner> partnerByName = upsertPartners(items, request.getCarrier(), policyBySourceKey, categoryCache);
         Set<String> preserveHeldSourceKeys = new LinkedHashSet<>();
         Set<String> preserveArchivedSourceKeys = new LinkedHashSet<>();
         for (BenefitSnapshotImportRequest.BenefitSnapshotItem item : items) {
@@ -257,13 +260,14 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         }
     }
 
-    private void validateReferenceCodes(BenefitSnapshotImportRequest request) {
+    private void validateReferenceCodes(BenefitSnapshotImportRequest request, Map<String, Optional<String>> categoryCache) {
         if (request == null || request.getBenefits() == null) return;
         for (var item : request.getBenefits()) {
             if (item.getMainCategory() == null || !referenceDataService.isActiveProgram(item.getMainCategory().getCode())) {
                 throw new com.itplace.userapi.benefit.exception.InvalidEnumException(BenefitCode.MAIN_CATEGORY_NOT_FOUND);
             }
-            if (StringUtils.hasText(item.getPartnerCategory()) && !referenceDataService.isActiveCategory(item.getPartnerCategory().trim())) {
+            if (StringUtils.hasText(item.getPartnerCategory())
+                    && resolveCategory(request.getCarrier(), item.getPartnerCategory(), categoryCache) == null) {
                 throw new com.itplace.userapi.benefit.exception.InvalidEnumException(BenefitCode.MAIN_CATEGORY_NOT_FOUND);
             }
         }
@@ -290,7 +294,12 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         return MessageDigest.isEqual(expectedBytes, actualBytes);
     }
 
-    private Map<String, Partner> upsertPartners(List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items) {
+    private Map<String, Partner> upsertPartners(
+            List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items,
+            Carrier carrier,
+            Map<String, BenefitCarrierPolicy> policyBySourceKey,
+            Map<String, Optional<String>> categoryCache
+    ) {
         List<String> partnerNames = items.stream()
                 .flatMap(item -> partnerLookupNames(item).stream())
                 .distinct()
@@ -299,6 +308,8 @@ public class BenefitImportServiceImpl implements BenefitImportService {
                 .collect(Collectors.toMap(Partner::getPartnerName, Function.identity(), (first, ignored) -> first));
 
         Map<String, Partner> upsertTargets = new LinkedHashMap<>();
+        Map<String, Set<String>> explicitCategories = new LinkedHashMap<>();
+        Map<String, Set<String>> inferredCategories = new LinkedHashMap<>();
         for (BenefitSnapshotImportRequest.BenefitSnapshotItem item : items) {
             Partner partner = upsertTargets.get(item.getPartnerName());
             if (partner == null) {
@@ -316,12 +327,74 @@ public class BenefitImportServiceImpl implements BenefitImportService {
                     partner.getImage(),
                     item.getPartnerImage()
             ));
-            partner.setCategory(item.getPartnerCategory());
+            BenefitCarrierPolicy existingPolicy = policyBySourceKey.get(item.getSourceKey());
+            if (isCategoryCandidate(item, existingPolicy, carrier)) {
+                String retainedSourceCategory = existingPolicy == null ? null : existingPolicy.getSourceCategory();
+                String label = item.getPartnerCategory();
+                String resolvedLabel = resolveCategory(carrier, label, categoryCache);
+                if (StringUtils.hasText(label) && resolvedLabel != null && resolvedLabel.equals(label.trim())) {
+                    explicitCategories.computeIfAbsent(item.getPartnerName(), ignored -> new LinkedHashSet<>()).add(resolvedLabel);
+                } else {
+                    String resolvedCategory = resolvePartnerCategory(carrier, item, retainedSourceCategory, categoryCache);
+                    if (resolvedCategory != null) {
+                        inferredCategories.computeIfAbsent(item.getPartnerName(), ignored -> new LinkedHashSet<>()).add(resolvedCategory);
+                    }
+                }
+            }
             upsertTargets.put(item.getPartnerName(), partner);
         }
 
+        upsertTargets.forEach((name, partner) -> {
+            Set<String> explicit = explicitCategories.getOrDefault(name, Set.of());
+            if (explicit.size() == 1) {
+                partner.setCategory(explicit.iterator().next());
+            } else if (explicit.isEmpty()) {
+                Set<String> inferred = inferredCategories.getOrDefault(name, Set.of());
+                if (inferred.size() == 1) {
+                    String candidate = inferred.iterator().next();
+                    String current = resolveCategory(carrier, partner.getCategory(), categoryCache);
+                    if (current == null || current.equals(candidate)) partner.setCategory(candidate);
+                }
+            }
+        });
+
         return partnerRepository.saveAll(new ArrayList<>(upsertTargets.values())).stream()
                 .collect(Collectors.toMap(Partner::getPartnerName, Function.identity(), (first, ignored) -> first));
+    }
+
+    private String resolvePartnerCategory(
+            Carrier carrier,
+            BenefitSnapshotImportRequest.BenefitSnapshotItem item,
+            String retainedSourceCategory,
+            Map<String, Optional<String>> categoryCache
+    ) {
+        String explicitCategory = resolveCategory(carrier, item.getPartnerCategory(), categoryCache);
+        String sourceCategory = resolveCategory(carrier,
+                StringUtils.hasText(item.getSourceCategory()) ? item.getSourceCategory() : retainedSourceCategory,
+                categoryCache);
+        if (explicitCategory != null && sourceCategory != null && !explicitCategory.equals(sourceCategory)) return null;
+        return explicitCategory != null ? explicitCategory : sourceCategory;
+    }
+
+    private boolean isCategoryCandidate(
+            BenefitSnapshotImportRequest.BenefitSnapshotItem item,
+            BenefitCarrierPolicy existingPolicy,
+            Carrier carrier
+    ) {
+        PublicationStatus itemStatus = item.getPublicationStatus();
+        PublicationStatus policyStatus = existingPolicy == null ? null : existingPolicy.getPublicationStatus();
+        return !Boolean.FALSE.equals(item.getActive())
+                && itemStatus != PublicationStatus.HELD && itemStatus != PublicationStatus.ARCHIVED
+                && policyStatus != PublicationStatus.HELD && policyStatus != PublicationStatus.ARCHIVED
+                && (existingPolicy != null || hasValidSourceEvidence(item, carrier));
+    }
+
+    private String resolveCategory(Carrier carrier, String label, Map<String, Optional<String>> categoryCache) {
+        if (!StringUtils.hasText(label)) return null;
+        String normalized = label.trim();
+        return categoryCache.computeIfAbsent(normalized, key -> Optional.ofNullable(
+                referenceDataService.isActiveCategory(key) ? key : referenceDataService.resolveCategoryAlias(carrier, key)))
+                .orElse(null);
     }
 
     private List<String> partnerLookupNames(BenefitSnapshotImportRequest.BenefitSnapshotItem item) {
@@ -435,7 +508,7 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         }
         target.setSourceKey(item.getSourceKey());
         target.setSourceUrl(item.getSourceUrl());
-        target.setSourceCategory(item.getSourceCategory());
+        if (StringUtils.hasText(item.getSourceCategory())) target.setSourceCategory(item.getSourceCategory());
         target.setLastCrawledAt(crawledAt);
         if (hasValidSourceEvidence(item, carrier)) {
             target.setSourceEvidenceId(item.getSourceEvidenceId());
