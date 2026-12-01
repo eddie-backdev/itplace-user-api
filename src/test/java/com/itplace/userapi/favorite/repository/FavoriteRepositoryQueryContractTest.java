@@ -20,6 +20,17 @@ class FavoriteRepositoryQueryContractTest {
         assertFetchesBenefitAndPartner("searchByUserKeywordAndPartnerCategoryWithBenefitAndPartner");
     }
 
+    @Test
+    void partnerFavoritePageGroupsBeforePagingAndHasDistinctCount() {
+        Query query = repositoryMethod("findPartnerGroups").getAnnotation(Query.class);
+
+        assertThat(query.value()).containsIgnoringCase("GROUP BY p.partnerId")
+                .containsIgnoringCase("MAX(f.createdDate) DESC")
+                .containsIgnoringCase("LOWER(p.partnerName)")
+                .containsIgnoringCase("COALESCE(policy.active, true)");
+        assertThat(query.countQuery()).containsIgnoringCase("COUNT(DISTINCT p.partnerId)");
+    }
+
     private void assertFetchesBenefitAndPartner(String methodName) {
         Query query = repositoryMethod(methodName).getAnnotation(Query.class);
 

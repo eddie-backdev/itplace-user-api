@@ -74,7 +74,7 @@ class StoreCompactControllerTest {
 
     @Test
     void viewportPageDefaultsTo300AndZeroCursor() throws Exception {
-        when(service.findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,null,300,0))
+        when(service.findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,null,null,null,null,300,0))
                 .thenReturn(MapStorePreviewPageResponse.builder().stores(List.of()).partners(List.of())
                         .hasMore(false).nextCursor(null).build());
         mvc.perform(get("/api/v1/maps/stores/in-view/previews/compact/page")
@@ -82,7 +82,21 @@ class StoreCompactControllerTest {
                         .param("maxLat","37.51").param("maxLng","127.01"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.hasMore").value(false))
                 .andExpect(jsonPath("$.data.nextCursor").value(org.hamcrest.Matchers.nullValue()));
-        verify(service).findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,null,300,0);
+        verify(service).findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,null,null,null,null,300,0);
+    }
+
+    @Test
+    void viewportPageForwardsOptionalFilters() throws Exception {
+        when(service.findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,"푸드","gs25","GS25","skt",25,9))
+                .thenReturn(MapStorePreviewPageResponse.builder().stores(List.of()).partners(List.of())
+                        .hasMore(false).nextCursor(null).build());
+        mvc.perform(get("/api/v1/maps/stores/in-view/previews/compact/page")
+                        .param("minLat","37.49").param("minLng","126.99")
+                        .param("maxLat","37.51").param("maxLng","127.01")
+                        .param("category","푸드").param("keyword","gs25").param("partnerName","GS25")
+                        .param("carrier","skt").param("pageSize","25").param("afterStoreId","9"))
+                .andExpect(status().isOk());
+        verify(service).findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,"푸드","gs25","GS25","skt",25,9);
     }
 
     @ParameterizedTest

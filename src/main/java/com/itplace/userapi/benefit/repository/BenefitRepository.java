@@ -34,6 +34,16 @@ public interface BenefitRepository extends JpaRepository<Benefit, Long> {
     @Query("SELECT b FROM Benefit b JOIN FETCH b.partner WHERE b.partner.partnerId IN :partnerIds")
     List<Benefit> findAllByPartnerIdsWithPartner(@Param("partnerIds") List<Long> partnerIds);
 
+    @Query("""
+            SELECT DISTINCT b FROM Benefit b JOIN FETCH b.partner p
+            WHERE p.partnerId = :partnerId AND COALESCE(b.active, true) = true
+              AND EXISTS (SELECT policy.benefitCarrierPolicyId FROM BenefitCarrierPolicy policy
+                          WHERE policy.benefit = b AND COALESCE(policy.active, true) = true
+                            AND (policy.publicationStatus IS NULL OR policy.publicationStatus = com.itplace.userapi.benefit.entity.enums.PublicationStatus.APPROVED))
+            ORDER BY b.benefitId
+            """)
+    List<Benefit> findFavoriteEligibleBenefitsByPartnerId(@Param("partnerId") Long partnerId);
+
     @Query("SELECT b FROM Benefit b JOIN FETCH b.partner WHERE b.benefitId IN :benefitIds")
     List<Benefit> findAllByIdWithPartner(@Param("benefitIds") List<Long> benefitIds);
 

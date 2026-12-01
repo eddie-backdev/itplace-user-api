@@ -126,7 +126,7 @@ class StorePreviewBatchContractTest {
     @Test
     void cursorPageUsesLookaheadAndPreservesStoreSpecificTierOverrides() {
         var rows = List.of(projection(10,"GS25 첫점"), projection(11,"GS25 둘째점"), projection(12,"GS25 셋째점"));
-        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,"생활",0,3))
+        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,"생활",null,null,null,0,3))
                 .thenReturn(rows);
         when(cache.getBenefitsBatch(List.of(10L))).thenReturn(Map.of(10L, List.of(
                 benefit(100,"GS25 첫점",null,"첫점 할인"), benefit(200,"GS25 둘째점",null,"둘째점 할인"),
@@ -145,14 +145,14 @@ class StorePreviewBatchContractTest {
         assertThat(page.getStores().get(0).getTierBenefit()).isNull();
         assertThat(page.getStores().get(1).getTierBenefit()).extracting(TierBenefitDto::getBenefitId)
                 .containsExactly(200L);
-        verify(previewQuery).findStorePreviewPageInView(37.49,37.51,126.99,127.01,"생활",0,3);
+        verify(previewQuery).findStorePreviewPageInView(37.49,37.51,126.99,127.01,"생활",null,null,null,0,3);
     }
 
     @Test
     void cursorPageHasNullCursorForEmptyAndTerminalPages() {
-        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,null,20,3))
+        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,null,null,null,null,20,3))
                 .thenReturn(List.of(projection(21,"GS25 첫점"), projection(22,"GS25 둘째점")));
-        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,null,22,3))
+        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,null,null,null,null,22,3))
                 .thenReturn(List.of());
         when(cache.getBenefitsBatch(anyList())).thenReturn(Map.of());
 
@@ -166,6 +166,54 @@ class StorePreviewBatchContractTest {
         assertThat(empty.getNextCursor()).isNull();
         assertThat(empty.getStores()).isEmpty();
         assertThat(empty.getPartners()).isEmpty();
+    }
+
+    @Test
+    void filteredCursorNormalizesInputsAndReturnsCarrierSpecificTiers() {
+        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,
+                "생활","gs25","GS25","SKT",0,300)).thenReturn(List.of(projection(10,"GS25 첫점"),
+                projection(11,"GS25 둘째점")));
+        var tiers = List.of(
+                TierBenefitDto.builder().benefitId(100L).carrier(Carrier.SKT).grade(Grade.SKT_VIP).context("SKT").build(),
+                TierBenefitDto.builder().benefitId(101L).carrier(Carrier.KT).grade(Grade.KT_VIP).context("KT").build());
+        when(cache.getBenefitsBatch(List.of(10L))).thenReturn(Map.of(10L,
+                List.of(new BenefitCacheDto(100L,"혜택",UsageType.OFFLINE,null,tiers))));
+
+        var page = service.findStoresInViewPreviewPage(37.49,126.99,37.51,127.01," 생활 ",
+                " gs25 "," GS25 "," sKt ",1,0);
+
+        assertThat(page.isHasMore()).isTrue();
+        assertThat(page.getNextCursor()).isEqualTo(10L);
+        assertThat(page.getPartners().get(0).getTierBenefit()).extracting(TierBenefitDto::getCarrier)
+                .containsExactly(Carrier.SKT);
+        assertThat(page.getStores().get(0).getTierBenefit()).isNull();
+        verify(previewQuery).findStorePreviewPageInView(37.49,37.51,126.99,127.01,
+                "생활","gs25","GS25","SKT",0,300);
+    }
+
+    @Test
+    void carrierCursorFiltersBranchSpecificTiersBeforeHasMoreAndCursor() {
+        when(previewQuery.findStorePreviewPageInView(37.49,37.51,126.99,127.01,
+                null,null,null,"SKT",0,300)).thenReturn(List.of(
+                projection(10,"GS25 KT점"), projection(11,"GS25 첫점"), projection(12,"GS25 둘째점")));
+        var benefits = List.of(
+                benefitWithCarrier(100,"GS25 KT점",Carrier.KT),
+                benefitWithCarrier(101,"GS25 첫점",Carrier.SKT),
+                benefitWithCarrier(102,"GS25 둘째점",Carrier.SKT));
+        when(cache.getBenefitsBatch(List.of(10L))).thenReturn(Map.of(10L, benefits));
+
+        var page = service.findStoresInViewPreviewPage(37.49,126.99,37.51,127.01,null,
+                null,null,"skt",1,0);
+
+        assertThat(page.isHasMore()).isTrue();
+        assertThat(page.getNextCursor()).isEqualTo(11L);
+        assertThat(page.getStores()).extracting(MapStorePreviewBatchResponse.StorePreview::getStoreId)
+                .containsExactly(11L);
+        assertThat(page.getPartners().get(0).getTierBenefit()).extracting(TierBenefitDto::getCarrier)
+                .containsExactly(Carrier.SKT);
+        assertThat(page.getStores().get(0).getTierBenefit()).isNull();
+        verify(previewQuery).findStorePreviewPageInView(37.49,37.51,126.99,127.01,
+                null,null,null,"SKT",0,300);
     }
 
     @ParameterizedTest
@@ -220,6 +268,12 @@ class StorePreviewBatchContractTest {
     private BenefitCacheDto benefit(long id, String name, UsageType usage, String context) {
         return new BenefitCacheDto(id, name, usage, null, List.of(TierBenefitDto.builder().benefitId(id)
                 .carrier(Carrier.SKT).grade(Grade.SKT_VIP).context(context).offlineContext(context).build()));
+    }
+
+    private BenefitCacheDto benefitWithCarrier(long id, String name, Carrier carrier) {
+        return new BenefitCacheDto(id, name, UsageType.ONLINE, null, List.of(TierBenefitDto.builder()
+                .benefitId(id).carrier(carrier).grade(carrier == Carrier.SKT ? Grade.SKT_VIP : Grade.KT_VIP)
+                .context(name).build()));
     }
 
     private Store store(long id, String name, Partner partner, double lat) {

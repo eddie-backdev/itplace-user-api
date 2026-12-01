@@ -71,10 +71,37 @@ class FavoriteServiceImplTest {
     private FavoriteServiceImpl favoriteService;
 
     @Test
+    void partnerFavoriteAddIsIdempotentAcrossExistingBenefitRows() {
+        User user = User.builder().id(7L).build();
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
+        when(favoriteRepository.findByUserAndPartner(7L, 12L)).thenReturn(List.of(
+                Favorite.builder().user(user).benefit(Benefit.builder().benefitId(100L).build()).build()));
+
+        favoriteService.addPartnerFavorite(7L, 12L);
+
+        verify(favoriteRepository, never()).save(any(Favorite.class));
+        verify(benefitRepository, never()).findFavoriteEligibleBenefitsByPartnerId(12L);
+    }
+
+    @Test
+    void partnerFavoriteRemovalDeletesEveryLegacyVariant() {
+        User user = User.builder().id(7L).build();
+        List<Favorite> variants = List.of(
+                Favorite.builder().user(user).benefit(Benefit.builder().benefitId(100L).build()).build(),
+                Favorite.builder().user(user).benefit(Benefit.builder().benefitId(101L).build()).build());
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
+        when(favoriteRepository.findByUserAndPartner(7L, 12L)).thenReturn(variants);
+
+        favoriteService.removePartnerFavorite(7L, 12L);
+
+        verify(favoriteRepository).deleteAll(variants);
+    }
+
+    @Test
     void addingAnExistingFavoriteDoesNotWriteOrEmitAnotherSignal() {
         User user = User.builder().id(7L).build();
         Benefit benefit = Benefit.builder().benefitId(100L).build();
-        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
         when(benefitRepository.findAllByIdWithPartner(List.of(100L))).thenReturn(List.of(benefit));
         when(favoriteRepository.existsByUserAndBenefit(user, benefit)).thenReturn(true);
 
@@ -87,7 +114,7 @@ class FavoriteServiceImplTest {
 
     @Test
     void addingFavoriteForMissingUserStopsBeforeLoadingBenefitOrWriting() {
-        when(userRepository.findById(7L)).thenReturn(Optional.empty());
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> favoriteService.addFavorite(7L, 100L))
                 .isInstanceOf(com.itplace.userapi.user.exception.UserNotFoundException.class);
@@ -97,7 +124,7 @@ class FavoriteServiceImplTest {
 
     @Test
     void addingMissingBenefitDoesNotCreateFavoriteOrSignal() {
-        when(userRepository.findById(7L)).thenReturn(Optional.of(User.builder().id(7L).build()));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(User.builder().id(7L).build()));
         when(benefitRepository.findAllByIdWithPartner(List.of(100L))).thenReturn(List.of());
 
         assertThatThrownBy(() -> favoriteService.addFavorite(7L, 100L))
@@ -109,7 +136,7 @@ class FavoriteServiceImplTest {
 
     @Test
     void removingFavoritesForMissingUserStopsBeforeBenefitLookupOrDeletion() {
-        when(userRepository.findById(7L)).thenReturn(Optional.empty());
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> favoriteService.removeFavorites(7L, List.of(100L)))
                 .isInstanceOf(com.itplace.userapi.user.exception.UserNotFoundException.class);
@@ -119,7 +146,7 @@ class FavoriteServiceImplTest {
 
     @Test
     void removingEmptyFavoriteListDoesNotQueryOrMutateFavorites() {
-        when(userRepository.findById(7L)).thenReturn(Optional.of(User.builder().id(7L).build()));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(User.builder().id(7L).build()));
 
         favoriteService.removeFavorites(7L, List.of());
 
@@ -132,7 +159,7 @@ class FavoriteServiceImplTest {
         User user = User.builder().id(7L).build();
         Benefit benefit = Benefit.builder().benefitId(100L).build();
         Favorite favorite = Favorite.builder().user(user).benefit(benefit).build();
-        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
         when(benefitRepository.findAllByIdWithPartner(List.of(100L))).thenReturn(List.of(benefit));
         when(favoriteRepository.findForRemoval(user, List.of(100L))).thenReturn(List.of(favorite));
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
@@ -157,7 +184,7 @@ class FavoriteServiceImplTest {
     void repeatedRemovalDoesNotCreateNegativeSignal() {
         User user = User.builder().id(7L).build();
         Benefit benefit = Benefit.builder().benefitId(100L).build();
-        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
         when(benefitRepository.findAllByIdWithPartner(List.of(100L))).thenReturn(List.of(benefit));
         favoriteService.removeFavorites(7L, List.of(100L));
         org.mockito.Mockito.verifyNoInteractions(logService);
@@ -172,7 +199,7 @@ class FavoriteServiceImplTest {
                 .partner(Partner.builder().partnerId(200L).partnerName("파트너").build())
                 .build();
 
-        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
         when(benefitRepository.findAllByIdWithPartner(List.of(100L))).thenReturn(List.of(benefit));
 
         Favorite favorite = Favorite.builder().user(user).benefit(benefit).build();

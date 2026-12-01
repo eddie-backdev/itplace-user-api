@@ -549,6 +549,7 @@ public class BenefitServiceImpl implements BenefitService {
                 .usageType(policy.getUsageType())
                 .active(!Boolean.FALSE.equals(policy.getActive()))
                 .partnerName(benefit.getPartner().getPartnerName())
+                .partnerId(benefit.getPartner().getPartnerId())
                 .image(benefit.getPartner().getImage())
                 .mainCategory(benefit.getMainCategory())
                 .isFavorite(favoriteIds.contains(benefitId))
