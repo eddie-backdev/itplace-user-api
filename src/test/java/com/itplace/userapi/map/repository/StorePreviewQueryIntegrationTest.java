@@ -39,10 +39,11 @@ class StorePreviewQueryIntegrationTest {
         pageSql = query("findStorePreviewPageInView");
         nearbyPageSql = query("findNearbyStorePreviewPage");
         jdbc.execute("""
-                DROP TABLE IF EXISTS store, partner, benefit, benefitCarrierPolicy, favorite, policy_reference;
+                DROP TABLE IF EXISTS store, partner, benefit, benefitCarrierPolicy, carrierTierBenefit, favorite, policy_reference;
                 CREATE TABLE partner (partnerId bigint PRIMARY KEY, partnerName text, category text, image text);
                 CREATE TABLE benefit (benefitId bigint PRIMARY KEY, partnerId bigint, active boolean);
-                CREATE TABLE benefitCarrierPolicy (benefitCarrierPolicyId bigserial PRIMARY KEY, benefitId bigint, active boolean, usageType text);
+                CREATE TABLE benefitCarrierPolicy (benefitCarrierPolicyId bigserial PRIMARY KEY, benefitId bigint, active boolean, usageType text, carrier text);
+                CREATE TABLE carrierTierBenefit (carrierTierBenefitId bigserial PRIMARY KEY, benefitCarrierPolicyId bigint);
                 CREATE UNIQUE INDEX uq_benefit_carrier_policy_id ON benefitCarrierPolicy(benefitCarrierPolicyId);
                 CREATE TABLE favorite (userId bigint, benefitId bigint, createdDate timestamp, PRIMARY KEY(benefitId,userId));
                 CREATE TABLE store (storeId bigint PRIMARY KEY, partnerId bigint, storeName text, business text,
@@ -234,6 +235,23 @@ class StorePreviewQueryIntegrationTest {
     }
 
     @Test
+    void viewportPageFiltersKeywordPartnerAndCarrierBeforeCursorAndLimit() {
+        jdbc.update("UPDATE benefitCarrierPolicy SET carrier='SKT' WHERE benefitId=1");
+        jdbc.update("INSERT INTO carrierTierBenefit(benefitCarrierPolicyId) SELECT benefitCarrierPolicyId FROM benefitCarrierPolicy WHERE benefitId=1");
+        var params = pageParams(0, 1).addValue("keyword", "제휴사1", Types.VARCHAR)
+                .addValue("partnerName", "제휴사1", Types.VARCHAR).addValue("carrier", null, Types.VARCHAR);
+        assertThat(pageIds(params)).containsExactly(1L);
+        params.addValue("afterStoreId", 1L);
+        assertThat(pageIds(params)).containsExactly(2L);
+
+        params.addValue("keyword", null, Types.VARCHAR).addValue("partnerName", null, Types.VARCHAR)
+                .addValue("carrier", "SKT", Types.VARCHAR).addValue("afterStoreId", 0L).addValue("limit", 2);
+        assertThat(pageIds(params)).containsExactly(1L, 2L);
+        params.addValue("carrier", "KT", Types.VARCHAR);
+        assertThat(pageIds(params)).isEmpty();
+    }
+
+    @Test
     void nearbyCursorSqlAppliesRadiusEligibilityCategoryAndCursorBeforeLimit() {
         var parameters = new MapSqlParameterSource().addValue("lat",37.5).addValue("lng",127.0)
                 .addValue("radiusMeters",1000.0).addValue("category",null,Types.VARCHAR)
@@ -248,10 +266,19 @@ class StorePreviewQueryIntegrationTest {
     }
 
     private List<Long> pageIds(long afterStoreId, int limit, String category) {
-        return named.query(pageSql, new MapSqlParameterSource().addValue("minLat",37.49).addValue("maxLat",37.51)
+        return pageIds(pageParams(afterStoreId, limit).addValue("category",category,Types.VARCHAR));
+    }
+
+    private MapSqlParameterSource pageParams(long afterStoreId, int limit) {
+        return new MapSqlParameterSource().addValue("minLat",37.49).addValue("maxLat",37.51)
                         .addValue("minLng",126.99).addValue("maxLng",127.01)
-                        .addValue("category",category,Types.VARCHAR).addValue("afterStoreId",afterStoreId)
-                        .addValue("limit",limit), (row,index) -> row.getLong("storeId"));
+                        .addValue("category",null,Types.VARCHAR).addValue("keyword",null,Types.VARCHAR)
+                        .addValue("partnerName",null,Types.VARCHAR).addValue("carrier",null,Types.VARCHAR)
+                        .addValue("afterStoreId",afterStoreId).addValue("limit",limit);
+    }
+
+    private List<Long> pageIds(MapSqlParameterSource params) {
+        return named.query(pageSql, params, (row,index) -> row.getLong("storeId"));
     }
 
     private List<Long> nearbyPageIds(long afterStoreId, int limit, String category) {

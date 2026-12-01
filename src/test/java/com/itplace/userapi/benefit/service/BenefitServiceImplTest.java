@@ -499,6 +499,7 @@ class BenefitServiceImplTest {
         assertThat(response.getManual()).isNull();
         assertThat(response.getUrl()).isNull();
         assertThat(response.getPartnerName()).isEqualTo("파트너");
+        assertThat(response.getPartnerId()).isEqualTo(10L);
         assertThat(response.getIsFavorite()).isFalse();
         assertThat(response.getMainCategory()).isNull();
         assertThat(response.getPolicies()).singleElement().satisfies(item -> {

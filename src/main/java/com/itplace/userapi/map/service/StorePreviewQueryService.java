@@ -53,9 +53,10 @@ public class StorePreviewQueryService {
 
     @Transactional(readOnly = true, timeout = 5)
     public List<StorePreviewProjection> findStorePreviewPageInView(
-            double minLat, double maxLat, double minLng, double maxLng, String category, long afterStoreId, int limit) {
+            double minLat, double maxLat, double minLng, double maxLng, String category, String keyword,
+            String partnerName, String carrier, long afterStoreId, int limit) {
         return mapRows(storeRepository.findStorePreviewPageInView(
-                minLat, maxLat, minLng, maxLng, category, afterStoreId, limit));
+                minLat, maxLat, minLng, maxLng, category, keyword, partnerName, carrier, afterStoreId, limit));
     }
 
     @Transactional(readOnly = true, timeout = 5)

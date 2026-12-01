@@ -279,14 +279,61 @@ public class StoreServiceImpl implements StoreService {
     public MapStorePreviewPageResponse findStoresInViewPreviewPage(double minLat, double minLng, double maxLat,
                                                                    double maxLng, String category, int pageSize,
                                                                    long afterStoreId) {
+        return findStoresInViewPreviewPage(minLat, minLng, maxLat, maxLng, category,
+                null, null, null, pageSize, afterStoreId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public MapStorePreviewPageResponse findStoresInViewPreviewPage(double minLat, double minLng, double maxLat,
+                                                                   double maxLng, String category, String keyword,
+                                                                   String partnerName, String carrier, int pageSize,
+                                                                   long afterStoreId) {
         double normalizedMinLat = Math.min(minLat, maxLat);
         double normalizedMaxLat = Math.max(minLat, maxLat);
         double normalizedMinLng = Math.min(minLng, maxLng);
         double normalizedMaxLng = Math.max(minLng, maxLng);
-        List<StorePreviewProjection> rows = storePreviewQueryService.findStorePreviewPageInView(
-                normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
-                normalizeCategory(category), afterStoreId, pageSize + 1);
-        return toPreviewPage(rows, pageSize, 0, 0, false);
+        Carrier carrierFilter = normalizeCarrier(carrier);
+        String normalizedKeyword = normalizeOptional(keyword);
+        String normalizedPartnerName = normalizeOptional(partnerName);
+        List<StorePreviewProjection> rows = carrierFilter == null
+                ? storePreviewQueryService.findStorePreviewPageInView(
+                        normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                        normalizeCategory(category), normalizedKeyword, normalizedPartnerName,
+                        null, afterStoreId, pageSize + 1)
+                : findCarrierFilteredPreviewPage(normalizedMinLat, normalizedMaxLat, normalizedMinLng,
+                        normalizedMaxLng, normalizeCategory(category), normalizedKeyword, normalizedPartnerName,
+                        carrierFilter, pageSize, afterStoreId);
+        return toPreviewPage(rows, pageSize, 0, 0, false, carrierFilter);
+    }
+
+    private List<StorePreviewProjection> findCarrierFilteredPreviewPage(
+            double minLat, double maxLat, double minLng, double maxLng, String category,
+            String keyword, String partnerName, Carrier carrier, int pageSize, long afterStoreId) {
+        int fetchSize = Math.max(pageSize + 1, 300);
+        long scanCursor = afterStoreId;
+        List<StorePreviewProjection> eligible = new ArrayList<>(pageSize + 1);
+        boolean exhausted = false;
+        while (eligible.size() <= pageSize && !exhausted) {
+            List<StorePreviewProjection> rows = storePreviewQueryService.findStorePreviewPageInView(
+                    minLat, maxLat, minLng, maxLng, category, keyword, partnerName, carrier.name(),
+                    scanCursor, fetchSize);
+            if (rows.isEmpty()) break;
+            scanCursor = rows.get(rows.size() - 1).getStoreId();
+            eligible.addAll(filterCarrierEligibleRows(rows, carrier));
+            exhausted = rows.size() < fetchSize;
+        }
+        return eligible.size() > pageSize ? List.copyOf(eligible.subList(0, pageSize + 1)) : eligible;
+    }
+
+    private List<StorePreviewProjection> filterCarrierEligibleRows(List<StorePreviewProjection> rows,
+                                                                    Carrier carrier) {
+        if (rows.isEmpty()) return List.of();
+        Map<Long, PreviewBenefits> benefits = preparePreviewBenefits(partnerBenefitCacheService.getBenefitsBatch(
+                rows.stream().map(StorePreviewProjection::getPartnerId).filter(Objects::nonNull).distinct().toList()));
+        return rows.stream().filter(row -> !filterCarrierTiers(
+                benefits.getOrDefault(row.getPartnerId(), PreviewBenefits.EMPTY).forStore(row.getStoreName()), carrier)
+                .isEmpty()).toList();
     }
 
     @Override
@@ -301,9 +348,15 @@ public class StoreServiceImpl implements StoreService {
 
     private MapStorePreviewPageResponse toPreviewPage(List<StorePreviewProjection> rows, int pageSize,
                                                        double userLat, double userLng, boolean includeDistance) {
+        return toPreviewPage(rows, pageSize, userLat, userLng, includeDistance, null);
+    }
+
+    private MapStorePreviewPageResponse toPreviewPage(List<StorePreviewProjection> rows, int pageSize,
+                                                       double userLat, double userLng, boolean includeDistance,
+                                                       Carrier carrier) {
         boolean hasMore = rows.size() > pageSize;
         List<StorePreviewProjection> included = hasMore ? rows.subList(0, pageSize) : rows;
-        MapStorePreviewBatchResponse batch = toPreviewBatch(included, userLat, userLng, includeDistance);
+        MapStorePreviewBatchResponse batch = toPreviewBatch(included, userLat, userLng, includeDistance, carrier);
         Long nextCursor = hasMore && !included.isEmpty()
                 ? included.get(included.size() - 1).getStoreId() : null;
         return MapStorePreviewPageResponse.builder()
@@ -316,6 +369,12 @@ public class StoreServiceImpl implements StoreService {
 
     private MapStorePreviewBatchResponse toPreviewBatch(List<StorePreviewProjection> matchedPreviews,
                                                          double userLat, double userLng, boolean includeDistance) {
+        return toPreviewBatch(matchedPreviews, userLat, userLng, includeDistance, null);
+    }
+
+    private MapStorePreviewBatchResponse toPreviewBatch(List<StorePreviewProjection> matchedPreviews,
+                                                         double userLat, double userLng, boolean includeDistance,
+                                                         Carrier carrier) {
         if (matchedPreviews.isEmpty()) return emptyPreviewBatch();
         Map<Long, List<BenefitCacheDto>> benefitsByPartner = partnerBenefitCacheService.getBenefitsBatch(
                 matchedPreviews.stream()
@@ -326,6 +385,9 @@ public class StoreServiceImpl implements StoreService {
         );
 
         Map<Long, PreviewBenefits> previewBenefits = preparePreviewBenefits(benefitsByPartner);
+        if (carrier != null) {
+            previewBenefits.replaceAll((partnerId, benefits) -> filterCarrierTiers(benefits, carrier));
+        }
         Map<Long, MapStorePreviewBatchResponse.PartnerPreview> partnersById = new LinkedHashMap<>();
         for (StorePreviewProjection preview : matchedPreviews) {
             partnersById.computeIfAbsent(preview.getPartnerId(), partnerId ->
@@ -431,6 +493,12 @@ public class StoreServiceImpl implements StoreService {
         return tiers == partnerTiers ? null : tiers;
     }
 
+    private PreviewBenefits filterCarrierTiers(PreviewBenefits benefits, Carrier carrier) {
+        Map<String, List<TierBenefitDto>> overrides = new HashMap<>();
+        benefits.overrides().forEach((name, tiers) -> overrides.put(name, filterCarrierTiers(tiers, carrier)));
+        return new PreviewBenefits(filterCarrierTiers(benefits.common(), carrier), overrides);
+    }
+
     private Map<Long, PreviewBenefits> preparePreviewBenefits(Map<Long, List<BenefitCacheDto>> byPartner) {
         Map<Long, PreviewBenefits> prepared = new HashMap<>();
         byPartner.forEach((id, benefits) -> {
@@ -513,6 +581,25 @@ public class StoreServiceImpl implements StoreService {
         return category == null || category.isBlank() || category.equalsIgnoreCase("전체")
                 ? null
                 : category.trim();
+    }
+
+    private String normalizeOptional(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private Carrier normalizeCarrier(String carrier) {
+        if (carrier == null || carrier.isBlank()) return null;
+        try {
+            return Carrier.valueOf(carrier.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private List<TierBenefitDto> filterCarrierTiers(List<TierBenefitDto> tiers, Carrier carrier) {
+        if (carrier == null || tiers == null) return tiers;
+        if (tiers.stream().allMatch(tier -> tier.getCarrier() == null || tier.getCarrier() == carrier)) return tiers;
+        return tiers.stream().filter(tier -> tier.getCarrier() == null || tier.getCarrier() == carrier).toList();
     }
 
     private List<Long> findDistributedStoreIdsForMap(double lat, double lng, double radiusMeters, String category) {

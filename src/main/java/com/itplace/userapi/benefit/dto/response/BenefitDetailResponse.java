@@ -30,6 +30,7 @@ public class BenefitDetailResponse {
 
     // Partner Info
     private String partnerName;
+    private Long partnerId;
     private String image;
     private Boolean isFavorite;
     private List<TierBenefitInfo> tierBenefits;

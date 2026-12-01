@@ -124,12 +124,15 @@ public class StoreController {
             @RequestParam("maxLat") @DecimalMin("-90.0") @DecimalMax("90.0") double maxLat,
             @RequestParam("maxLng") @DecimalMin("-180.0") @DecimalMax("180.0") double maxLng,
             @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "partnerName", required = false) String partnerName,
+            @RequestParam(value = "carrier", required = false) String carrier,
             @RequestParam(value = "pageSize", defaultValue = "300") @Min(1) @Max(2000) int pageSize,
             @RequestParam(value = "afterStoreId", defaultValue = "0") @Min(0) long afterStoreId
     ) {
         ApiResponse<MapStorePreviewPageResponse> body = ApiResponse.of(StoreCode.STORE_LIST_SUCCESS,
                 storeService.findStoresInViewPreviewPage(minLat, minLng, maxLat, maxLng,
-                        category, pageSize, afterStoreId));
+                        category, keyword, partnerName, carrier, pageSize, afterStoreId));
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(body);
     }
 
