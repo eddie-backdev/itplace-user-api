@@ -4,6 +4,7 @@ import com.itplace.userapi.common.ApiResponse;
 import com.itplace.userapi.favorite.dto.response.FavoriteDetailResponse;
 import com.itplace.userapi.favorite.dto.request.FavoriteRequest;
 import com.itplace.userapi.favorite.dto.response.FavoriteResponse;
+import com.itplace.userapi.favorite.dto.response.PartnerFavoriteResponse;
 import com.itplace.userapi.common.PageResult;
 import com.itplace.userapi.favorite.dto.request.RemoveFavoritesRequest;
 import com.itplace.userapi.favorite.FavoriteCode;
@@ -17,6 +18,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,6 +67,39 @@ public class FavoriteController {
         PageResult<FavoriteResponse> result = PageResult.of(page);
         ApiResponse<PageResult<FavoriteResponse>> body = ApiResponse.of(FavoriteCode.FAVORITE_BENEFIT_SUCCESS, result);
         return body.toResponseEntity();
+    }
+
+    @GetMapping("/partners")
+    public ResponseEntity<ApiResponse<PageResult<PartnerFavoriteResponse>>> getPartnerFavorites(
+            @AuthenticationPrincipal PrincipalDetails principalDetails,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false, defaultValue = "") String keyword,
+            @PageableDefault(page = 0, size = 6) Pageable pageable) {
+        PageResult<PartnerFavoriteResponse> result = PageResult.of(favoriteService.getPartnerFavorites(
+                principalDetails.getUserId(), category, keyword, pageable));
+        return ApiResponse.of(FavoriteCode.FAVORITE_BENEFIT_SUCCESS, result).toResponseEntity();
+    }
+
+    @GetMapping("/partners/states")
+    public ResponseEntity<ApiResponse<List<Long>>> getPartnerFavoriteStates(
+            @AuthenticationPrincipal PrincipalDetails principalDetails,
+            @RequestParam(required = false) List<Long> partnerIds) {
+        List<Long> result = favoriteService.getPartnerFavoriteStates(principalDetails.getUserId(), partnerIds);
+        return ApiResponse.of(FavoriteCode.FAVORITE_BENEFIT_SUCCESS, result).toResponseEntity();
+    }
+
+    @PutMapping("/partners/{partnerId}")
+    public ResponseEntity<ApiResponse<Void>> addPartnerFavorite(
+            @AuthenticationPrincipal PrincipalDetails principalDetails, @PathVariable Long partnerId) {
+        favoriteService.addPartnerFavorite(principalDetails.getUserId(), partnerId);
+        return ApiResponse.<Void>ok(FavoriteCode.FAVORITE_ADD_SUCCESS).toResponseEntity();
+    }
+
+    @DeleteMapping("/partners/{partnerId}")
+    public ResponseEntity<ApiResponse<Void>> removePartnerFavorite(
+            @AuthenticationPrincipal PrincipalDetails principalDetails, @PathVariable Long partnerId) {
+        favoriteService.removePartnerFavorite(principalDetails.getUserId(), partnerId);
+        return ApiResponse.<Void>ok(FavoriteCode.FAVORITE_DELETE_SUCCESS).toResponseEntity();
     }
 
     // 즐겨찾기 혜택 이름 검색

@@ -14,6 +14,50 @@ import org.springframework.data.repository.query.Param;
 
 public interface FavoriteRepository extends JpaRepository<Favorite, FavoriteId> {
 
+    @Query(value = """
+            SELECT p.partnerId, p.partnerName, p.image,
+                   COALESCE(MIN(CASE WHEN COALESCE(b.active, true) = true AND EXISTS (
+                       SELECT policy.benefitCarrierPolicyId FROM BenefitCarrierPolicy policy
+                       WHERE policy.benefit = b AND COALESCE(policy.active, true) = true
+                         AND (policy.publicationStatus IS NULL OR policy.publicationStatus = com.itplace.userapi.benefit.entity.enums.PublicationStatus.APPROVED)
+                   ) THEN b.benefitId ELSE NULL END), MIN(b.benefitId))
+            FROM Favorite f JOIN f.benefit b JOIN b.partner p
+            WHERE f.user.id = :userId
+              AND (:category = '' OR LOWER(p.category) = LOWER(:category))
+              AND (:keyword = '' OR LOWER(p.partnerName) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            GROUP BY p.partnerId, p.partnerName, p.image
+            ORDER BY CASE WHEN MAX(f.createdDate) IS NULL THEN 1 ELSE 0 END,
+                     MAX(f.createdDate) DESC, LOWER(p.partnerName), p.partnerId
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT p.partnerId)
+            FROM Favorite f JOIN f.benefit b JOIN b.partner p
+            WHERE f.user.id = :userId
+              AND (:category = '' OR LOWER(p.category) = LOWER(:category))
+              AND (:keyword = '' OR LOWER(p.partnerName) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            """)
+    Page<Object[]> findPartnerGroups(@Param("userId") Long userId,
+                                     @Param("category") String category,
+                                     @Param("keyword") String keyword,
+                                     Pageable pageable);
+
+    @Query("SELECT DISTINCT p.partnerId FROM Favorite f JOIN f.benefit b JOIN b.partner p "
+            + "WHERE f.user.id = :userId AND p.partnerId IN :partnerIds")
+    List<Long> findSavedPartnerIds(@Param("userId") Long userId, @Param("partnerIds") List<Long> partnerIds);
+
+    @Query("""
+            SELECT DISTINCT p.partnerId, policy.carrier
+            FROM BenefitCarrierPolicy policy JOIN policy.benefit b JOIN b.partner p
+            WHERE p.partnerId IN :partnerIds AND COALESCE(b.active, true) = true
+              AND COALESCE(policy.active, true) = true
+              AND (policy.publicationStatus IS NULL OR policy.publicationStatus = com.itplace.userapi.benefit.entity.enums.PublicationStatus.APPROVED)
+            """)
+    List<Object[]> findActivePublicCarriersByPartnerIds(@Param("partnerIds") List<Long> partnerIds);
+
+    @Query("SELECT f FROM Favorite f JOIN FETCH f.benefit b WHERE f.user.id = :userId "
+            + "AND b.partner.partnerId = :partnerId ORDER BY b.benefitId")
+    List<Favorite> findByUserAndPartner(@Param("userId") Long userId, @Param("partnerId") Long partnerId);
+
     @Query(
             value = """
                     SELECT f FROM Favorite f

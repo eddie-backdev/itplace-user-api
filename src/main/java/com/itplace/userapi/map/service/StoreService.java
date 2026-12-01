@@ -31,6 +31,10 @@ public interface StoreService {
     MapStorePreviewPageResponse findStoresInViewPreviewPage(double minLat, double minLng, double maxLat, double maxLng,
                                                             String category, int pageSize, long afterStoreId);
 
+    MapStorePreviewPageResponse findStoresInViewPreviewPage(double minLat, double minLng, double maxLat, double maxLng,
+                                                            String category, String keyword, String partnerName,
+                                                            String carrier, int pageSize, long afterStoreId);
+
     MapStorePreviewPageResponse findNearbyPreviewPage(double lat, double lng, double radiusMeters, String category,
                                                        double userLat, double userLng, int pageSize, long afterStoreId);
 

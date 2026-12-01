@@ -229,6 +229,19 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                       WHERE b.active = true AND bcp.active = true
                   ))
                   AND (:category IS NULL OR p.category = :category)
+                  AND (:keyword IS NULL OR LOWER(COALESCE(s.business, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                       OR LOWER(COALESCE(s.storeName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                       OR LOWER(COALESCE(p.partnerName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                       OR LOWER(COALESCE(p.category, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                  AND (:partnerName IS NULL OR LOWER(p.partnerName) = LOWER(:partnerName))
+                  AND (:carrier IS NULL OR EXISTS (
+                      SELECT 1 FROM benefit b
+                      JOIN benefitCarrierPolicy bcp ON bcp.benefitId = b.benefitId
+                      WHERE b.partnerId = p.partnerId AND b.active = true AND bcp.active = true
+                        AND bcp.carrier = :carrier
+                        AND EXISTS (SELECT 1 FROM carrierTierBenefit ctb
+                                    WHERE ctb.benefitCarrierPolicyId = bcp.benefitCarrierPolicyId)
+                  ))
                   AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)
                   AND s.location && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)
             )
@@ -243,7 +256,9 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     List<Object[]> findStorePreviewPageInView(
             @Param("minLat") double minLat, @Param("maxLat") double maxLat,
             @Param("minLng") double minLng, @Param("maxLng") double maxLng,
-            @Param("category") String category, @Param("afterStoreId") long afterStoreId,
+            @Param("category") String category, @Param("keyword") String keyword,
+            @Param("partnerName") String partnerName, @Param("carrier") String carrier,
+            @Param("afterStoreId") long afterStoreId,
             @Param("limit") int limit);
 
     @Transactional(readOnly = true, timeout = 5)
