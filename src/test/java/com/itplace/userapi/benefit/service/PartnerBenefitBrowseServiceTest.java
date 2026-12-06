@@ -308,6 +308,7 @@ class PartnerBenefitBrowseServiceTest {
                 List.of("1일 1회, 월 2회"), List.of("직원에게 멤버십 바코드 제시"), List.of("일부 특수매장 제외")));
         BenefitCarrierPolicy lgu = policy(102L, benefit, Carrier.LGU, "GS25 LGU+ 멤버십");
         CarrierTierBenefit sktTier = tier(skt, Grade.SKT_VIP, "1천원당 100원 할인");
+        sktTier.setOfferKey("offer-gs25-vip");
         CarrierTierBenefit lguTier = tier(lgu, Grade.VIP, "1천원당 50원 할인");
 
         when(partnerRepository.findById(10L)).thenReturn(Optional.of(partner));
@@ -339,6 +340,7 @@ class PartnerBenefitBrowseServiceTest {
             assertThat(item.getTierBenefits()).singleElement().satisfies(tier -> {
                 assertThat(tier.getGrade()).isEqualTo(Grade.SKT_VIP);
                 assertThat(tier.getContext()).isEqualTo("1천원당 100원 할인");
+                assertThat(tier.getOfferKey()).isEqualTo("offer-gs25-vip");
             });
             assertThat(item.getIsFavorite()).isTrue();
             assertThat(item.getFavoriteCount()).isEqualTo(4L);
@@ -517,8 +519,11 @@ class PartnerBenefitBrowseServiceTest {
         when(benefitRepository.findAllByPartnerIdsWithPartner(List.of(10L))).thenReturn(List.of(benefit));
         when(benefitCarrierPolicyRepository.findAllByBenefitIn(List.of(benefit)))
                 .thenReturn(List.of(lgu, skt, basicOnly));
+        CarrierTierBenefit vipTier = tier(lgu, Grade.VIP, "VIP 할인");
+        vipTier.setOfferKey("offer-vip");
+        CarrierTierBenefit vipKokTier = tier(lgu, Grade.VIP콕, "VIP콕 할인");
         when(carrierTierBenefitRepository.findAllByBenefitCarrierPolicyIn(any())).thenReturn(List.of(
-                tier(lgu, Grade.VIP, "VIP 할인"), tier(lgu, Grade.VIP콕, "VIP콕 할인"),
+                vipTier, vipKokTier,
                 tier(lgu, Grade.BASIC, "우수 할인"), tier(lgu, Grade.DIAMOND, "다이아몬드 할인"),
                 tier(skt, Grade.SKT_VIP, "SKT 할인"),
                 tier(basicOnly, Grade.BASIC, "우수 전용")));
@@ -528,8 +533,15 @@ class PartnerBenefitBrowseServiceTest {
         assertThat(result.getCarrierGroups()).singleElement().satisfies(group -> {
             assertThat(group.getCarrier()).isEqualTo(Carrier.LGU);
             assertThat(group.getBenefits()).singleElement().satisfies(item ->
-                    assertThat(item.getTierBenefits()).extracting(tier -> tier.getGrade())
-                            .containsExactly(Grade.VIP, Grade.VIP콕));
+                    assertThat(item.getTierBenefits()).satisfiesExactly(
+                            vip -> {
+                                assertThat(vip.getGrade()).isEqualTo(Grade.VIP);
+                                assertThat(vip.getOfferKey()).isEqualTo("offer-vip");
+                            },
+                            vipKok -> {
+                                assertThat(vipKok.getGrade()).isEqualTo(Grade.VIP콕);
+                                assertThat(vipKok.getOfferKey()).isNull();
+                            }));
         });
 
         var diamondResult = service.getPartnerDetail(10L, MainCategory.BASIC_BENEFIT, null, Carrier.LGU, Grade.DIAMOND);

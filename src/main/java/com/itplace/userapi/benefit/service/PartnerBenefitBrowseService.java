@@ -219,7 +219,8 @@ public class PartnerBenefitBrowseService {
                     .filter(tier -> grades.isEmpty() || grades.contains(tier.getGrade()))
                     .map(tier -> new TierBenefitInfo(
                             policy.getCarrier(), tier.getGrade(), tier.getContext(),
-                            allGradeContexts.contains(TierBenefitSemantics.offerContext(tier))
+                            null, null, allGradeContexts.contains(TierBenefitSemantics.offerContext(tier)),
+                            tier.getOfferKey()
                     ))
                     .toList();
             var scopedConditions = benefitOfferMatcher.scope(policy.getConditions(), null, policy.getCarrier(), grades);

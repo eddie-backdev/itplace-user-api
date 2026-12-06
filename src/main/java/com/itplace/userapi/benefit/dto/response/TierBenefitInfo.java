@@ -16,8 +16,14 @@ public class TierBenefitInfo {
     private String onlineContext;
     private String offlineContext;
     private Boolean isAll;
+    private String offerKey;
+
+    public TierBenefitInfo(Carrier carrier, Grade grade, String context, String onlineContext,
+                           String offlineContext, Boolean isAll) {
+        this(carrier, grade, context, onlineContext, offlineContext, isAll, null);
+    }
 
     public TierBenefitInfo(Carrier carrier, Grade grade, String context, Boolean isAll) {
-        this(carrier, grade, context, null, null, isAll);
+        this(carrier, grade, context, null, null, isAll, null);
     }
 }
