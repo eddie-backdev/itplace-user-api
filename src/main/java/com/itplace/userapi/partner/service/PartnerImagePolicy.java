@@ -13,6 +13,7 @@ public final class PartnerImagePolicy {
 
     private static final String R2_DEV_HOST_SUFFIX = ".r2.dev";
     private static final String ITPLACE_IMAGE_HOST = "images.itplace.click";
+    private static final String KNOWN_BAD_IMAGE_SUFFIX = "/logo-d808614cd013e86c.ico";
 
     private PartnerImagePolicy() {
     }
@@ -20,6 +21,8 @@ public final class PartnerImagePolicy {
     public static String resolveCanonicalImage(String currentImage, String candidateImage) {
         String current = trimToNull(currentImage);
         String candidate = trimToNull(candidateImage);
+        if (isKnownBadImage(current)) current = null;
+        if (isKnownBadImage(candidate)) candidate = null;
 
         if (isCanonicalStorageUrl(current)) {
             return current;
@@ -33,6 +36,16 @@ public final class PartnerImagePolicy {
         // 기존에 화면에서 정상 노출되던 이미지를 즉시 지우면 GS25 같은 제휴처가 무이미지로 퇴행한다.
         // 신규 raw 후보는 저장하지 않되, 기존 값은 다음 성공적인 R2 정규화 전까지 보존한다.
         return current;
+    }
+
+    private static boolean isKnownBadImage(String imageUrl) {
+        String trimmed = trimToNull(imageUrl);
+        if (!isCanonicalStorageUrl(trimmed)) return false;
+        try {
+            return new URI(trimmed).getPath().endsWith(KNOWN_BAD_IMAGE_SUFFIX);
+        } catch (URISyntaxException ignored) {
+            return false;
+        }
     }
 
     public static boolean isCanonicalStorageUrl(String imageUrl) {

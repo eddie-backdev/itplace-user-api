@@ -30,6 +30,40 @@ public class PartnerBenefitDetailResponse {
     public static class CarrierBenefitGroup {
         private Carrier carrier;
         private List<CarrierBenefit> benefits;
+        private List<CarrierProgram> programs;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CarrierProgram {
+        private String code;
+        private String label;
+        private ProgramStatus status;
+        private List<CarrierProgramItem> items;
+    }
+
+    public enum ProgramStatus { UPCOMING, ACTIVE }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CarrierProgramItem {
+        private Long benefitId;
+        private List<String> offerKeys;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DisplayRow {
+        private String offerKey;
+        private List<String> gradeCodes;
+        private boolean allGrades;
+        private String text;
     }
 
     @Data
@@ -52,6 +86,7 @@ public class PartnerBenefitDetailResponse {
         private BenefitConditions conditions;
         private UsageType usageType;
         private List<TierBenefitInfo> tierBenefits;
+        private List<DisplayRow> displayRows;
         private Boolean isFavorite;
         private Long favoriteCount;
     }

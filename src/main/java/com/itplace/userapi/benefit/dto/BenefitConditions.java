@@ -12,7 +12,8 @@ public record BenefitConditions(
         OfferResolution offerResolution,
         ChannelDecision channelDecision,
         List<BenefitSourceBlock> sourceBlocks,
-        List<NormalizationIssue> normalizationIssues
+        List<NormalizationIssue> normalizationIssues,
+        ProgramWindow programWindow
 ) {
     public BenefitConditions(List<String> products, List<String> availability, List<String> limits,
                              List<String> usage, List<String> exclusions) {
@@ -23,7 +24,15 @@ public record BenefitConditions(
                              List<String> usage, List<String> exclusions, List<BenefitOffer> offers,
                              OfferResolution offerResolution, ChannelDecision channelDecision) {
         this(products, availability, limits, usage, exclusions, offers, offerResolution, channelDecision,
-                List.of(), List.of());
+                List.of(), List.of(), null);
+    }
+
+    public BenefitConditions(List<String> products, List<String> availability, List<String> limits,
+                             List<String> usage, List<String> exclusions, List<BenefitOffer> offers,
+                             OfferResolution offerResolution, ChannelDecision channelDecision,
+                             List<BenefitSourceBlock> sourceBlocks, List<NormalizationIssue> normalizationIssues) {
+        this(products, availability, limits, usage, exclusions, offers, offerResolution, channelDecision,
+                sourceBlocks, normalizationIssues, null);
     }
 
     public BenefitConditions {
@@ -61,12 +70,12 @@ public record BenefitConditions(
                 offer == null ? List.of() : offer.products(), offer == null ? List.of() : offer.availability(),
                 offer == null ? List.of() : offer.limits(), offer == null ? List.of() : offer.usage(),
                 offer == null ? List.of() : offer.exclusions(), matching, offerResolution, channelDecision,
-                sourceBlocks, normalizationIssues);
+                sourceBlocks, normalizationIssues, programWindow);
     }
 
     public BenefitConditions withoutOffers() {
         return new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(), offerResolution, channelDecision, sourceBlocks, normalizationIssues);
+                List.of(), offerResolution, channelDecision, sourceBlocks, normalizationIssues, programWindow);
     }
 
     /** Public response copy: retain unmatched source text for user review, never its internal location. */
@@ -85,7 +94,7 @@ public record BenefitConditions(
         boolean legacy = offerResolution == null;
         return new BenefitConditions(legacy ? products : List.of(), legacy ? availability : List.of(),
                 legacy ? limits : List.of(), legacy ? usage : List.of(), legacy ? exclusions : List.of(), publicOffers,
-                offerResolution, publicDecision, List.of(), publicIssues);
+                offerResolution, publicDecision, List.of(), publicIssues, programWindow);
     }
 
     private static List<String> immutable(List<String> values) {

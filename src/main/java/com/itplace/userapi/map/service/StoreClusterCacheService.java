@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class StoreClusterCacheService {
 
-    private static final String CACHE_NAME = "map-store-clusters";
+    private static final String CACHE_NAME = "map-store-clusters-v2";
 
     private final CacheManager cacheManager;
     private final ConcurrentMap<String, CompletableFuture<List<MapStoreClusterResponse>>> inFlightLoads

@@ -12,8 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 public interface StoreRepository extends JpaRepository<Store, Long> {
 
     @Transactional(readOnly = true, timeout = 5)
-    @Query("SELECT DISTINCT s.business FROM Store s WHERE s.partner.partnerId = :partnerId AND s.active = true")
-    List<String> findActiveBusinessesByPartnerId(
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM store s
+                JOIN partner p ON p.partnerId = s.partnerId
+                WHERE s.partnerId = :partnerId
+                  AND s.active = true
+                  AND map_store_partner_matches(
+                      s.mapNormalizedName, s.mapNormalizedBusiness,
+                      p.mapNormalizedName, s.mapNormalizedAddress
+                  )
+            )
+            """, nativeQuery = true)
+    boolean existsActiveMapEligibleStoreByPartnerId(
             @org.springframework.data.repository.query.Param("partnerId") Long partnerId);
 
     @Transactional(readOnly = true, timeout = 5)
@@ -184,7 +195,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                                 AND bcp.active = true
                                 ))
                           AND (:category IS NULL OR p.category = :category)
-                          AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)
+                          AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName, s.mapNormalizedAddress)
                           AND s.location && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)
                     )
                     SELECT "storeId", "partnerId", "storeName", "business", "partnerName", "category",
@@ -242,7 +253,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                         AND EXISTS (SELECT 1 FROM carrierTierBenefit ctb
                                     WHERE ctb.benefitCarrierPolicyId = bcp.benefitCarrierPolicyId)
                   ))
-                  AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)
+                  AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName, s.mapNormalizedAddress)
                   AND s.location && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)
             )
             SELECT "storeId", "partnerId", "storeName", "business", "partnerName", "category", "image",
@@ -278,7 +289,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                   JOIN benefitCarrierPolicy bcp ON bcp.benefitId = b.benefitId
                   WHERE b.partnerId = p.partnerId AND b.active = true AND bcp.active = true
               )
-              AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)
+              AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName, s.mapNormalizedAddress)
               AND ST_DWithin(s.location::geography,
                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography, :radiusMeters)
             ORDER BY s.storeId ASC
@@ -545,7 +556,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                         ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
                         :radiusMeters
                     )
-                    AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, eligible_partner.mapNormalizedName)
+                    AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, eligible_partner.mapNormalizedName, s.mapNormalizedAddress)
                     LIMIT :limit
                     """,
             nativeQuery = true
@@ -562,7 +573,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     @Query(
             value = """
                     WITH keyword_stores AS NOT MATERIALIZED (
-                        SELECT s.storeId, s.partnerId, s.storeName, s.location, s.mapNormalizedName, s.mapNormalizedBusiness
+                        SELECT s.storeId, s.partnerId, s.storeName, s.location, s.mapNormalizedName, s.mapNormalizedBusiness, s.mapNormalizedAddress
                         FROM store s
                         WHERE s.active = true
                           AND s.location IS NOT NULL
@@ -571,7 +582,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                               OR LOWER(COALESCE(s.storeName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                           )
                         UNION ALL
-                        SELECT s.storeId, s.partnerId, s.storeName, s.location, s.mapNormalizedName, s.mapNormalizedBusiness
+                        SELECT s.storeId, s.partnerId, s.storeName, s.location, s.mapNormalizedName, s.mapNormalizedBusiness, s.mapNormalizedAddress
                         FROM store s
                         WHERE s.active = true
                           AND s.location IS NOT NULL
@@ -598,7 +609,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                             AND bcp.active = true
                         ))
                     AND (:category IS NULL OR p.category = :category)
-                    AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)
+                    AND map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName, s.mapNormalizedAddress)
                     ORDER BY
                            CASE
                                WHEN LOWER(COALESCE(s.storeName, '')) = LOWER(:keyword)
@@ -624,7 +635,8 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
             JOIN FETCH s.partner p
             WHERE s.storeId IN :storeIds
               AND s.active = true
-              AND function('map_store_partner_matches', s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName) = true
+              AND function('map_store_partner_matches', s.mapNormalizedName, s.mapNormalizedBusiness,
+                  p.mapNormalizedName, s.mapNormalizedAddress) = true
               AND EXISTS (
                   SELECT b.benefitId
                   FROM Benefit b

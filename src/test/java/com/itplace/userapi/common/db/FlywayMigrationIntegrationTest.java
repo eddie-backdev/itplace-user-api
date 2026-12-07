@@ -43,6 +43,8 @@ class FlywayMigrationIntegrationTest {
                         storeName VARCHAR(255),
                         business VARCHAR(255),
                         address VARCHAR(512),
+                        roadName VARCHAR(255),
+                        roadAddress VARCHAR(512),
                         city VARCHAR(100),
                         town VARCHAR(100),
                         legalDong VARCHAR(100),
@@ -155,10 +157,10 @@ class FlywayMigrationIntegrationTest {
             statement.execute("INSERT INTO partner VALUES (1, '테스트카페', '카페')");
             statement.execute("""
                     INSERT INTO store (
-                        partnerId, business, address, city, town, legalDong,
+                        partnerId, business, address, roadName, roadAddress, city, town, legalDong,
                         latitude, longitude, location
                     ) VALUES (
-                        1, '카페', '서울특별시 강남구 역삼동', '서울', '강남구', '역삼동',
+                        1, '카페', '서울특별시 강남구 역삼동', '테헤란로', '서울특별시 강남구 테헤란로 123', '서울', '강남구', '역삼동',
                         37.50, 127.04, ST_SetSRID(ST_MakePoint(127.04, 37.50), 4326)
                     )
                     """);
@@ -215,18 +217,20 @@ class FlywayMigrationIntegrationTest {
                 .baselineVersion(MigrationVersion.fromVersion("20260722.0"))
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(31);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
 
         try (Connection connection = POSTGRES.createConnection("")) {
             assertThat(columnExists(connection, "store", "active")).isTrue();
             assertThat(columnExists(connection, "store", "mapnormalizedname")).isTrue();
             assertThat(columnExists(connection, "store", "mapnormalizedbusiness")).isTrue();
+            assertThat(columnExists(connection, "store", "mapnormalizedaddress")).isTrue();
             assertThat(columnExists(connection, "partner", "mapnormalizedname")).isTrue();
             assertThat(columnExists(connection, "store", "healthymisscount")).isTrue();
             assertThat(indexExists(connection, "uq_store_kakao_partner_place")).isTrue();
             assertThat(indexExists(connection, "uq_map_region_store_summary_lookup")).isTrue();
             assertThat(materializedViewExists(connection, "map_region_store_summary")).isTrue();
             assertThat(columnType(connection, "benefitcarrierpolicy", "conditions")).isEqualTo("jsonb");
+            assertThat(columnType(connection, "benefitcarrierpolicy", "kt_event_valid_through")).isEqualTo("date");
             assertThat(tableExists(connection, "benefitnormalizationrevision")).isTrue();
             assertThat(columnType(connection, "benefitnormalizationrevision", "afterconditions")).isEqualTo("jsonb");
             assertThat(indexExists(connection, "idx_benefit_normalization_revision_policy")).isTrue();
@@ -326,7 +330,7 @@ class FlywayMigrationIntegrationTest {
                     WHERE success = true
                     ORDER BY installed_rank DESC
                     LIMIT 1
-                    """)).isEqualTo("20261130.0001");
+                    """)).isEqualTo("20261207.0003");
             verifyArchivedPolicyConstraints(connection);
 
             try (Statement statement = connection.createStatement()) {

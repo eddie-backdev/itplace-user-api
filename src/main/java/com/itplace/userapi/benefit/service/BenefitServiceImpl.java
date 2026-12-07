@@ -682,6 +682,7 @@ public class BenefitServiceImpl implements BenefitService {
 
         List<BenefitCarrierPolicy> policies = foundPolicies.stream()
                 .filter(policy -> !Boolean.FALSE.equals(policy.getActive()))
+                .filter(policy -> BenefitPolicySelector.isCurrentlyEligible(policy, java.time.Instant.now()))
                 .sorted(Comparator
                         .comparingInt((BenefitCarrierPolicy policy) -> carrierSortIndex(policy.getCarrier()))
                         .thenComparingInt(policy -> mainCategorySortIndex(policy.getBenefit().getMainCategory()))

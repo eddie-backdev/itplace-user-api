@@ -4,6 +4,7 @@ import com.itplace.userapi.benefit.BenefitCode;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitDetailResponse;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitDetailResponse.CarrierBenefit;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitDetailResponse.CarrierBenefitGroup;
+import com.itplace.userapi.benefit.dto.response.PartnerBenefitDetailResponse.DisplayRow;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitListResponse;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitListResponse.BenefitPreview;
 import com.itplace.userapi.benefit.dto.response.PartnerBenefitListResponse.PreviewTierBenefit;
@@ -18,6 +19,7 @@ import com.itplace.userapi.benefit.entity.enums.Grade;
 import com.itplace.userapi.benefit.entity.enums.MainCategory;
 import com.itplace.userapi.benefit.entity.enums.PartnerSearchScope;
 import com.itplace.userapi.benefit.entity.enums.UsageType;
+import com.itplace.userapi.benefit.support.BenefitPolicySelector;
 import com.itplace.userapi.benefit.exception.BenefitNotFoundException;
 import com.itplace.userapi.benefit.exception.InvalidEnumException;
 import com.itplace.userapi.benefit.repository.BenefitCarrierPolicyRepository;
@@ -32,7 +34,6 @@ import com.itplace.userapi.partner.repository.PartnerRepository;
 import com.itplace.userapi.user.support.MembershipProfileValidator;
 import com.itplace.userapi.reference.ReferenceDataService;
 import com.itplace.userapi.map.repository.StoreRepository;
-import com.itplace.userapi.map.service.StorePartnerBusinessPolicy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -44,6 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.Instant;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -202,7 +204,10 @@ public class PartnerBenefitBrowseService {
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
 
         Map<Carrier, List<CarrierBenefit>> benefitsByCarrier = new EnumMap<>(Carrier.class);
+        CarrierProgramProjector programProjector = new CarrierProgramProjector();
+        Instant now = Instant.now();
         for (BenefitCarrierPolicy policy : policies) {
+            if (programProjector.isCampaignCategory(policy) && !programProjector.campaignWindow(policy, now).isPresent()) continue;
             if (carrier != null && policy.getCarrier() != carrier) {
                 continue;
             }
@@ -215,19 +220,28 @@ public class PartnerBenefitBrowseService {
                     .getOrDefault(policy.getBenefitCarrierPolicyId(), List.of());
             Set<TierBenefitSemantics.OfferContext> allGradeContexts = TierBenefitSemantics.allGradeOfferContexts(policyTiers,
                     referenceDataService.allGradeMembers(policy.getCarrier()));
-            List<TierBenefitInfo> tierBenefits = policyTiers.stream()
-                    .filter(tier -> grades.isEmpty() || grades.contains(tier.getGrade()))
+            List<TierBenefitInfo> allTierInfos = policyTiers.stream()
                     .map(tier -> new TierBenefitInfo(
                             policy.getCarrier(), tier.getGrade(), tier.getContext(),
                             null, null, allGradeContexts.contains(TierBenefitSemantics.offerContext(tier)),
                             tier.getOfferKey()
                     ))
                     .toList();
+            List<TierBenefitInfo> tierBenefits = allTierInfos.stream()
+                    .filter(tier -> grades.isEmpty() || grades.contains(tier.getGrade())).toList();
             var scopedConditions = benefitOfferMatcher.scope(policy.getConditions(), null, policy.getCarrier(), grades);
+            CarrierProgramProjector.DatedOfferScope datedScope = programProjector.filterExpiredOffers(policy, scopedConditions, now);
+            if (datedScope.onlyExpired()) continue;
+            scopedConditions = datedScope.conditions();
+            var fullScope = benefitOfferMatcher.scope(policy.getConditions(), null, policy.getCarrier(), List.of());
+            var fullDatedScope = programProjector.filterExpiredOffers(policy, fullScope, now);
+            List<DisplayRow> displayRows = fullDatedScope.onlyExpired() ? null : CarrierBenefitDisplayRows.scope(
+                    CarrierBenefitDisplayRows.complete(fullDatedScope.conditions(), allTierInfos), tierBenefits, scopedConditions);
             if (!grades.isEmpty() && tierBenefits.isEmpty()
                     && (scopedConditions == null || scopedConditions.offers().isEmpty())) {
                 continue;
             }
+            programProjector.addPrograms(policy, benefit, scopedConditions, now);
             CarrierBenefit carrierBenefit = CarrierBenefit.builder()
                     .benefitId(benefit.getBenefitId())
                     .benefitName(policy.getDisplayBenefitName())
@@ -237,16 +251,17 @@ public class PartnerBenefitBrowseService {
                     .membershipOptionType(policy.getMembershipOptionType())
                     .sourceOptionLabel(policy.getSourceOptionLabel())
                     .sourceBenefitName(policy.getCarrierBenefitName())
-                    .description(policy.getConditions() != null && policy.getConditions().offerResolution() != null
+                    .description(datedScope.removedExpired() || policy.getConditions() != null && policy.getConditions().offerResolution() != null
                             ? null : normalize(policy.getDescription()))
-                    .benefitLimit(policy.getDisplayBenefitLimit())
-                    .manual(normalize(policy.getManual()))
+                    .benefitLimit(datedScope.removedExpired() ? null : policy.getDisplayBenefitLimit())
+                    .manual(datedScope.removedExpired() ? null : normalize(policy.getManual()))
                     .url(policy.getPublicUrl())
                     .sourceUrl(normalize(policy.getSourceUrl()))
                     .sourceCapturedAt(policy.getSourceCapturedAt())
                     .conditions(scopedConditions == null ? null : scopedConditions.publicView())
                     .usageType(policy.getUsageType())
                     .tierBenefits(tierBenefits)
+                    .displayRows(displayRows)
                     .isFavorite(favoriteBenefitIds.contains(benefit.getBenefitId()))
                     .favoriteCount(favoriteCounts.getOrDefault(benefit.getBenefitId(), 0L))
                     .build();
@@ -260,6 +275,7 @@ public class PartnerBenefitBrowseService {
                         .benefits(benefitsByCarrier.get(groupCarrier).stream()
                                 .sorted(Comparator.comparing(CarrierBenefit::getBenefitId))
                                 .toList())
+                        .programs(programProjector.toPrograms(groupCarrier))
                         .build())
                 .toList();
 
@@ -268,8 +284,7 @@ public class PartnerBenefitBrowseService {
                 .partnerName(partner.getPartnerName())
                 .category(partner.getCategory())
                 .image(partner.getImage())
-                .hasStores(storeRepository.findActiveBusinessesByPartnerId(partnerId).stream()
-                        .anyMatch(business -> StorePartnerBusinessPolicy.matches(partner.getPartnerName(), business)))
+                .hasStores(storeRepository.existsActiveMapEligibleStoreByPartnerId(partnerId))
                 .carrierGroups(carrierGroups)
                 .build();
     }
@@ -303,10 +318,12 @@ public class PartnerBenefitBrowseService {
     }
 
     private List<BenefitCarrierPolicy> activePolicies(List<BenefitCarrierPolicy> policies) {
+        Instant now = Instant.now();
         return policies.stream()
                 .filter(policy -> !Boolean.FALSE.equals(policy.getActive()))
                 .filter(policy -> policy.getPublicationStatus() == null
                         || policy.getPublicationStatus() == com.itplace.userapi.benefit.entity.enums.PublicationStatus.APPROVED)
+                .filter(policy -> !BenefitPolicySelector.isExpiredKtEvent(policy, now))
                 .toList();
     }
 

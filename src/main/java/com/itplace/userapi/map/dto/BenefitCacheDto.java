@@ -1,10 +1,12 @@
 package com.itplace.userapi.map.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.itplace.userapi.benefit.entity.enums.MainCategory;
 import com.itplace.userapi.benefit.entity.enums.MembershipOptionType;
 import com.itplace.userapi.benefit.entity.enums.UsageType;
 import com.itplace.userapi.map.dto.response.TierBenefitDto;
 import java.util.List;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -19,6 +21,8 @@ public class BenefitCacheDto {
     private UsageType usageType;
     private MainCategory mainCategory;
     private List<TierBenefitDto> tierBenefits;
+    @JsonIgnore
+    private Instant cacheExpiresAt;
 
     public BenefitCacheDto(Long benefitId, String benefitName, List<TierBenefitDto> tierBenefits) {
         this(benefitId, benefitName, null, null, tierBenefits);
@@ -44,6 +48,21 @@ public class BenefitCacheDto {
             MainCategory mainCategory,
             List<TierBenefitDto> tierBenefits
     ) {
+        this(benefitId, benefitName, displayName, membershipOptionType, sourceOptionLabel,
+                usageType, mainCategory, tierBenefits, null);
+    }
+
+    public BenefitCacheDto(
+            Long benefitId,
+            String benefitName,
+            String displayName,
+            MembershipOptionType membershipOptionType,
+            String sourceOptionLabel,
+            UsageType usageType,
+            MainCategory mainCategory,
+            List<TierBenefitDto> tierBenefits,
+            Instant cacheExpiresAt
+    ) {
         this.benefitId = benefitId;
         this.benefitName = benefitName;
         this.displayName = displayName;
@@ -52,6 +71,7 @@ public class BenefitCacheDto {
         this.usageType = usageType;
         this.mainCategory = mainCategory;
         this.tierBenefits = tierBenefits;
+        this.cacheExpiresAt = cacheExpiresAt;
     }
 
     public boolean isOfflineAvailable() {

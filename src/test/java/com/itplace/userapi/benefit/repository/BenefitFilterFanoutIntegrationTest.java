@@ -26,6 +26,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -60,7 +63,8 @@ class BenefitFilterFanoutIntegrationTest {
                     benefitName text, mainCategory text, active boolean);
                 CREATE TABLE benefitCarrierPolicy (benefitCarrierPolicyId bigint PRIMARY KEY,
                     benefitId bigint REFERENCES benefit, carrier text, usageType text,
-                    description text, manual text, active boolean);
+                    description text, manual text, active boolean, conditions jsonb,
+                    sourceCategory text);
                 CREATE TABLE carrierTierBenefit (tierId bigint PRIMARY KEY,
                     benefitCarrierPolicyId bigint REFERENCES benefitCarrierPolicy, context text);
                 CREATE TABLE favorite (benefitId bigint REFERENCES benefit, userId bigint,
@@ -70,6 +74,10 @@ class BenefitFilterFanoutIntegrationTest {
                 SET jit = off;
                 SET work_mem = '4MB';
                 """);
+        var migration = new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V20261207_0003__deactivate_expired_kt_campaigns.sql"));
+        migration.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+        migration.execute(source);
         current = Arrays.stream(BenefitRepository.class.getMethods())
                 .filter(method -> method.getName().equals("findFilteredBenefits")).findFirst().orElseThrow()
                 .getAnnotation(Query.class);
@@ -93,7 +101,8 @@ class BenefitFilterFanoutIntegrationTest {
                     (7,1,'Legacy null active','FOOD',NULL), (8,NULL,'파트너 없음',NULL,true),
                     (9,1,'Aa','FOOD',true), (10,1,'aa','FOOD',true), (11,1,NULL,'FOOD',true),
                     (12,1,'inactive policy only','FOOD',true);
-                INSERT INTO benefitCarrierPolicy VALUES
+                INSERT INTO benefitCarrierPolicy
+                    (benefitCarrierPolicyId,benefitId,carrier,usageType,description,manual,active) VALUES
                     (11,1,'SKT','offline','설명','안내',true), (12,1,'KT','both','other','manual',true),
                     (13,1,'LGU','online','다른 내용',NULL,true),
                     (21,2,'SKT','offline','설명','manual',true), (22,2,'KT','online','online only',NULL,true),
@@ -165,6 +174,7 @@ class BenefitFilterFanoutIntegrationTest {
                 INSERT INTO partner VALUES (1,'성장 fixture','카페');
                 INSERT INTO benefit SELECT i,1,'benefit '||(i%20),'FOOD',true FROM generate_series(1,400) i;
                 INSERT INTO benefitCarrierPolicy
+                    (benefitCarrierPolicyId,benefitId,carrier,usageType,description,manual,active)
                     SELECT b.benefitId*10+p,b.benefitId,
                            CASE p WHEN 1 THEN 'SKT' WHEN 2 THEN 'KT' ELSE 'LGU' END,
                            'both','description','manual',true
@@ -212,6 +222,36 @@ class BenefitFilterFanoutIntegrationTest {
         summary.put("medianExecutionMilliseconds", medians);
         summary.put("limitations", "Synthetic single-connection PostgreSQL fixture; not production latency, TPS, HTTP, or JPA hydration evidence.");
         evidence("fanout-summary.json", summary);
+    }
+
+    @Test
+    void expiredKtEventIsExcludedFromBenefitListAndCountWithoutReimport() {
+        jdbc.execute("""
+                INSERT INTO partner VALUES (20, '맥도날드', '푸드');
+                INSERT INTO benefit VALUES (20,20,'맥도날드 멤버십 혜택','FOOD',true);
+                INSERT INTO benefitCarrierPolicy
+                    (benefitCarrierPolicyId,benefitId,carrier,usageType,active,conditions,sourceCategory)
+                VALUES (201,20,'KT','offline',true,
+                    '{"offerResolution":"SINGLE","offers":[{"key":"event","title":"맥도날드 KT 멤버십","sourceText":"[달.달.혜택] 기간 이벤트","availability":["▶ 대상 : KT 멤버십 전등급\\n- 기간 : 2024.11.02(토) ~ 2024.11.30(토)","▶ 대상 : KT 멤버십 전등급\\n※ 이벤트 기간 중 다른 제휴사로 달.달.혜택을 이미 사용한 경우, 중복 이용 불가"]}]}',
+                    NULL)
+                """);
+        var parameters = params("FOOD", null, null, "맥도날드", true, List.of("KT"))
+                .addValue("sort", "NAME_ASC", Types.VARCHAR);
+
+        assertThat(named.queryForList(current.value(), parameters)).isEmpty();
+        assertThat(named.queryForObject(current.countQuery(), parameters, Long.class)).isZero();
+
+        jdbc.execute("""
+                INSERT INTO partner VALUES (21, '맥도날드 정상 행사', '푸드');
+                INSERT INTO benefit VALUES (21,21,'맥도날드 멤버십 혜택','FOOD',true);
+                INSERT INTO benefitCarrierPolicy
+                    (benefitCarrierPolicyId,benefitId,carrier,usageType,active,conditions,sourceCategory)
+                VALUES (211,21,'KT','offline',true,
+                    '{"offerResolution":"SINGLE","offers":[{"key":"event","title":"맥도날드 KT 멤버십","sourceText":"[달.달.혜택] 회차별 행사","availability":["다운로드 기간 : 2024.11.02(토) ~ 2024.11.30(토), 사용 기간 : 2026.12.01(화) ~ 2026.12.31(목)"]}]}',
+                    NULL)
+                """);
+        assertThat(named.queryForList(current.value(), parameters)).hasSize(1);
+        assertThat(named.queryForObject(current.countQuery(), parameters, Long.class)).isEqualTo(1L);
     }
 
     private static long largestJoinOutput(JsonNode node) {

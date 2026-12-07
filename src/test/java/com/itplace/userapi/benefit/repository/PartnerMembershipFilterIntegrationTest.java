@@ -16,6 +16,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -93,6 +96,10 @@ class PartnerMembershipFilterIntegrationTest {
                 VALUES (115,15,'SKT','offline',true,null,'일반 혜택','');
                 INSERT INTO partnerAlias VALUES (1,15,'검색 별칭','검색별칭','MANUAL');
                 """);
+        var migration = new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V20261207_0003__deactivate_expired_kt_campaigns.sql"));
+        migration.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+        migration.execute(source);
         query = Arrays.stream(PartnerRepository.class.getMethods())
                 .filter(method -> method.getName().equals("findBenefitPartners"))
                 .filter(method -> method.getAnnotation(Query.class) != null)
@@ -209,6 +216,31 @@ class PartnerMembershipFilterIntegrationTest {
             jdbc.getJdbcTemplate().update("UPDATE benefitCarrierPolicy SET description = '생활 혜택', publicationStatus = NULL WHERE benefitId = 14");
             jdbc.getJdbcTemplate().update("UPDATE partner SET partnerName = 'E inactive' WHERE partnerId = 5");
             jdbc.getJdbcTemplate().update("UPDATE partner SET partnerName = '무관한 매장' WHERE partnerId = 14");
+        }
+    }
+
+    @Test
+    void expiredKtEventIsExcludedFromBrandSearchAndDatabaseCountWithoutReimport() {
+        jdbc.getJdbcTemplate().execute("""
+                INSERT INTO partner VALUES (16, '맥도날드', '푸드');
+                INSERT INTO benefit VALUES (16, 16, '맥도날드 멤버십 혜택', 'BASIC', true);
+                INSERT INTO benefitCarrierPolicy
+                    (benefitCarrierPolicyId, benefitId, carrier, usageType, active, conditions, sourceCategory)
+                VALUES (116, 16, 'KT', 'offline', true,
+                    '{"offerResolution":"SINGLE","offers":[{"key":"event","title":"맥도날드 KT 멤버십","sourceText":"[달.달.혜택] 기간 이벤트","availability":["▶ 대상 : KT 멤버십 전등급\\n- 기간 : 2024.11.02(토) ~ 2024.11.30(토)","▶ 대상 : KT 멤버십 전등급\\n※ 이벤트 기간 중 다른 제휴사로 달.달.혜택을 이미 사용한 경우, 중복 이용 불가"]}]}',
+                    NULL);
+                """);
+        var params = params("KT", List.of(""))
+                .addValue("keyword", "맥도날드")
+                .addValue("brandOnly", true)
+                .addValue("gradeFilterEnabled", false);
+        try {
+            assertThat(jdbc.query(query.value(), params, (rs, row) -> rs.getLong("partnerId"))).isEmpty();
+            assertThat(jdbc.queryForObject(query.countQuery(), params, Long.class)).isZero();
+        } finally {
+            jdbc.getJdbcTemplate().update("DELETE FROM benefitCarrierPolicy WHERE benefitCarrierPolicyId = 116");
+            jdbc.getJdbcTemplate().update("DELETE FROM benefit WHERE benefitId = 16");
+            jdbc.getJdbcTemplate().update("DELETE FROM partner WHERE partnerId = 16");
         }
     }
 
