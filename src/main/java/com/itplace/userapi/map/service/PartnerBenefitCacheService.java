@@ -8,10 +8,12 @@ import com.itplace.userapi.benefit.repository.BenefitCarrierPolicyRepository;
 import com.itplace.userapi.benefit.repository.BenefitRepository;
 import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
 import com.itplace.userapi.benefit.support.BenefitContextSplitter;
+import com.itplace.userapi.benefit.support.BenefitPolicySelector;
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import com.itplace.userapi.map.dto.response.TierBenefitDto;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -44,7 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class PartnerBenefitCacheService {
 
-    private static final String CACHE_NAME = "partner-benefits-v3";
+    private static final String CACHE_NAME = "partner-benefits-v5";
     private static final int MAX_IN_FLIGHT = 1024;
     private static final byte[] CACHED_NULL = org.springframework.data.redis.serializer.RedisSerializer.java().serialize(NullValue.INSTANCE);
     private static final byte[] FILL_SCRIPT = bytes("""
@@ -271,13 +273,25 @@ public class PartnerBenefitCacheService {
     // Redis NON_FINAL 타입 직렬화를 위해 빈 목록과 중첩 목록도 ArrayList로 만든다.
     private Map<Long, List<BenefitCacheDto>> loadBenefits(List<Long> partnerIds) {
         Map<Long, List<BenefitCacheDto>> result = new HashMap<>();
+        Instant now = Instant.now();
         List<Benefit> benefits = benefitRepository.findAllByPartnerIdsWithPartner(partnerIds).stream()
                 .filter(benefit -> !Boolean.FALSE.equals(benefit.getActive()))
                 .toList();
-        List<BenefitCarrierPolicy> policies = benefits.isEmpty()
+        List<BenefitCarrierPolicy> sourcePolicies = benefits.isEmpty()
                 ? List.of() : benefitCarrierPolicyRepository.findAllByBenefitIn(benefits).stream()
+                .toList();
+        List<BenefitCarrierPolicy> activePolicies = sourcePolicies.stream()
                 .filter(policy -> !Boolean.FALSE.equals(policy.getActive()))
                 .toList();
+        List<BenefitCarrierPolicy> policies = activePolicies.stream()
+                .filter(policy -> !BenefitPolicySelector.isExpiredKtEvent(policy, now))
+                .filter(PartnerBenefitCacheService::isCacheablePolicy).toList();
+        java.util.Set<Long> campaignOnlyBenefits = sourcePolicies.stream()
+                .collect(Collectors.groupingBy(policy -> policy.getBenefit().getBenefitId()))
+                .entrySet().stream().filter(entry -> entry.getValue().stream()
+                        .allMatch(policy -> BenefitPolicySelector.isExpiredKtEvent(policy, now)
+                                || !Boolean.FALSE.equals(policy.getActive()) && !isCacheablePolicy(policy)))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
         List<CarrierTierBenefit> carrierTierBenefits = policies.isEmpty()
                 ? List.of() : carrierTierBenefitRepository.findAllByBenefitCarrierPolicyIn(policies);
 
@@ -289,7 +303,9 @@ public class PartnerBenefitCacheService {
                 .collect(Collectors.groupingBy(b -> b.getPartner().getPartnerId()));
 
         for (Long partnerId : partnerIds) {
-            List<Benefit> partnerBenefits = benefitsByPartner.getOrDefault(partnerId, List.of());
+            List<Benefit> partnerBenefits = benefitsByPartner.getOrDefault(partnerId, List.of()).stream()
+                    .filter(benefit -> !campaignOnlyBenefits.contains(benefit.getBenefitId()))
+                    .toList();
             List<BenefitCacheDto> dtos = partnerBenefits.stream()
                     .map(b -> toBenefitCacheDto(
                             b,
@@ -302,6 +318,13 @@ public class PartnerBenefitCacheService {
         }
 
         return result;
+    }
+
+    private static boolean isCacheablePolicy(BenefitCarrierPolicy policy) {
+        if (policy.getConditions() != null && policy.getConditions().programWindow() != null) return false;
+        String sourceCategory = policy.getSourceCategory();
+        return sourceCategory == null || !(sourceCategory.equalsIgnoreCase("SKT_VIP_PICK")
+                || sourceCategory.equalsIgnoreCase("SKT_T_DAY"));
     }
 
     private BenefitCacheDto toBenefitCacheDto(
@@ -327,7 +350,9 @@ public class PartnerBenefitCacheService {
                 representativePolicy == null ? null : representativePolicy.getSourceOptionLabel(),
                 representativeUsageType(policies),
                 benefit.getMainCategory(),
-                normalizedTiers
+                normalizedTiers,
+                policies.stream().map(BenefitPolicySelector::ktEventWindowEndExclusive)
+                        .filter(java.util.Objects::nonNull).min(Instant::compareTo).orElse(null)
         );
     }
 

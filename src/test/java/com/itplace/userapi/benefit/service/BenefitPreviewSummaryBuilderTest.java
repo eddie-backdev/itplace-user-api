@@ -145,6 +145,67 @@ class BenefitPreviewSummaryBuilderTest {
         assertThat(summary.offerKey()).isEqualTo("one");
     }
 
+    @Test
+    void summarizesCapacityBasedRaffleFromOfferSourceBeforeDiscountContext() {
+        String source = "전등급 : LTE데이터룰렛 100% 할인\n"
+                + "매월 25일부터 말일까지만 응모 가능\n"
+                + "데이터 용량별 당첨 확률은 상이하며, 100MB~1GB 데이터 혜택 제공";
+        BenefitOffer offer = new BenefitOffer("roulette", "KT 멤버십", source, UsageType.UNKNOWN,
+                List.of("KT_GENERAL"), true, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                null, List.of(fact("DISCOUNT_RATE", "100", "EXACT")));
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(offer), OfferResolution.PARTIAL, null);
+
+        var summary = builder.build(conditions, List.of(tier("roulette", Grade.KT_GENERAL,
+                "LTE데이터룰렛 100% 할인")), Carrier.KT, List.of());
+
+        assertThat(summary.title()).isEqualTo("응모 후 당첨 시 100MB~1GB 데이터 제공");
+    }
+
+    @Test
+    void keepsOrdinaryHundredPercentDiscountTierContextAsTheHeadline() {
+        BenefitOffer offer = new BenefitOffer("discount", "멤버십 할인", "전등급 100% 할인",
+                UsageType.UNKNOWN, List.of("KT_GENERAL"), true, List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), null, List.of(fact("DISCOUNT_RATE", "100", "EXACT")));
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(offer), OfferResolution.PARTIAL, null);
+
+        var summary = builder.build(conditions, List.of(tier("discount", Grade.KT_GENERAL, "100% 할인")),
+                Carrier.KT, List.of());
+
+        assertThat(summary.title()).isEqualTo("100% 할인");
+    }
+
+    @Test
+    void doesNotConnectDistantRaffleInstructionsToUnrelatedDataCapacity() {
+        BenefitOffer offer = capacityOffer("룰렛 응모 가능\n다른 혜택 안내\n유의사항\n100MB~1GB 데이터 제공");
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(offer), OfferResolution.PARTIAL, null);
+
+        var summary = builder.build(conditions, List.of(tier("roulette", Grade.KT_GENERAL, "데이터 100% 할인")),
+                Carrier.KT, List.of());
+
+        assertThat(summary.title()).isEqualTo("데이터 100% 할인");
+    }
+
+    @Test
+    void doesNotInventAnApplicationConditionWhenOnlyWinEvidenceIsPresent() {
+        BenefitOffer offer = capacityOffer("추첨으로 당첨된 데이터 용량은 100MB~1GB 데이터 제공");
+        BenefitConditions conditions = new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(offer), OfferResolution.PARTIAL, null);
+
+        var summary = builder.build(conditions, List.of(tier("roulette", Grade.KT_GENERAL, "데이터 100% 할인")),
+                Carrier.KT, List.of());
+
+        assertThat(summary.title()).isEqualTo("당첨 시 100MB~1GB 데이터 제공");
+    }
+
+    private static BenefitOffer capacityOffer(String source) {
+        return new BenefitOffer("roulette", "멤버십", source, UsageType.UNKNOWN, List.of("KT_GENERAL"), true,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
+                List.of(fact("DISCOUNT_RATE", "100", "EXACT")));
+    }
+
     private static BenefitOffer offer(String key) {
         return new BenefitOffer(key, key, null, UsageType.BOTH, List.of("SKT_LITE"), true,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());

@@ -11,11 +11,15 @@ import com.itplace.userapi.benefit.entity.enums.Grade;
 import com.itplace.userapi.benefit.entity.enums.UsageType;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 @Component
 public class BenefitPreviewSummaryBuilder {
+    private static final Pattern DATA_CAPACITY_RANGE = Pattern.compile(
+            "(?i)(\\d+(?:\\.\\d+)?\\s*(?:MB|GB)\\s*[~〜–-]\\s*\\d+(?:\\.\\d+)?\\s*(?:MB|GB))");
     private final BenefitOfferMatcher matcher;
     public BenefitPreviewSummaryBuilder(BenefitOfferMatcher matcher) {
         this.matcher = matcher;
@@ -78,7 +82,8 @@ public class BenefitPreviewSummaryBuilder {
         boolean genericTitle = offer.title() == null || offer.title().isBlank()
                 || offer.title().matches("(?i)(할인형|적립형|혜택|포인트 사용)(?:\\s*[—-].*)?");
         // Headline only source text scoped to this offer; never synthesize one from parsed facts or conditions.
-        String title = firstText(linkedContext, ambiguousSummaryScope ? null : offer.sourceText(),
+        String eventDataTitle = ambiguousSummaryScope ? null : eventDataTitle(offer.sourceText());
+        String title = firstText(eventDataTitle, linkedContext, ambiguousSummaryScope ? null : offer.sourceText(),
                 genericTitle ? null : offer.title(), "혜택 상세 보기");
         List<String> linkedNotes = linkedContext.lines().skip(1).map(String::trim).filter(s -> !s.isBlank()).toList();
         List<String> minSpend = sourceClauses(ambiguousSummaryScope ? List.of() : facts.stream()
@@ -106,6 +111,23 @@ public class BenefitPreviewSummaryBuilder {
     private static String firstText(String... values) {
         for (String value : values) if (value != null && !value.isBlank()) return value.trim();
         return "혜택 상세 보기";
+    }
+
+    private static String eventDataTitle(String sourceText) {
+        if (sourceText == null) return null;
+        String[] lines = sourceText.split("\\R");
+        for (int i = 0; i < lines.length; i++) {
+            Matcher capacity = DATA_CAPACITY_RANGE.matcher(lines[i]);
+            if (!capacity.find()) continue;
+            int start = Math.max(0, i - 1);
+            int end = Math.min(lines.length, i + 2);
+            String evidence = String.join(" ", java.util.Arrays.copyOfRange(lines, start, end));
+            if (!evidence.contains("데이터") || !(evidence.contains("당첨") || evidence.contains("추첨"))) continue;
+            String range = capacity.group(1).replaceAll("\\s+", "");
+            String prefix = evidence.contains("응모") ? "응모 후 " : "";
+            return prefix + "당첨 시 " + range + " 데이터 제공";
+        }
+        return null;
     }
 
     private static String join(List<String> values) {

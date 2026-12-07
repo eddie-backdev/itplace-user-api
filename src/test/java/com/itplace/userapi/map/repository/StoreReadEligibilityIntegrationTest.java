@@ -51,12 +51,16 @@ class StoreReadEligibilityIntegrationTest {
                     city text, town text, legalDong text, sourceProvider text, sourcePlaceId text,
                     lastSeenAt timestamp, lastSeenRunId text, healthyMissCount int, inactivatedAt timestamp);
                 CREATE INDEX ON store USING gist(location);
-                INSERT INTO partner VALUES (1,'GS25','편의점',NULL),(2,'다락','생활',NULL),(3,'Alpha','카페',NULL);
+                INSERT INTO partner VALUES (1,'GS25','편의점',NULL),(2,'미니창고 다락','생활',NULL),(3,'Alpha','카페',NULL);
                 INSERT INTO benefit SELECT n,n,true FROM generate_series(1,3) n;
                 INSERT INTO benefitCarrierPolicy SELECT n,n,true,'offline' FROM generate_series(1,3) n;
                 """);
         try (var input = getClass().getResourceAsStream("/db/migration/V20260911_0002__store_map_read_normalization.sql")) {
             jdbc.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        try (var input = getClass().getResourceAsStream("/db/migration/V20261207_0002__darak_map_read_evidence.sql")) {
+            String migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            jdbc.execute(migration.substring(0, migration.indexOf("DO $$")));
         }
     }
 
@@ -84,8 +88,11 @@ class StoreReadEligibilityIntegrationTest {
                 new String[]{"7-ELEVEN 강남",null,"세븐일레븐"},
                 new String[]{"세븐 일레븐 강남",null,"7eleven"},
                 new String[]{"다락 미니창고","물품 보-관 업","다락"},
-                new String[]{"미니 창고 다락 강남","저 장 공간","미니창고다락"},
+                new String[]{"미니 창고 다락 강남점","저 장 공간","미니창고다락"},
                 new String[]{"다락 요양원","요양","다락"},
+                new String[]{"다락 카페","카페","다락","인천 중구 신포로23번길 104"},
+                new String[]{"다락 창고","보관","다락","인천 중구 신포로23번길 104"},
+                new String[]{"다락 카페","카페","다락","인천광역시 중구 신포로23번길 104"},
                 new String[]{"다락",null,"다락"},
                 new String[]{"GS25",null,""},
                 new String[]{"GS25",null,null},
@@ -98,9 +105,10 @@ class StoreReadEligibilityIntegrationTest {
                 new String[]{"가 나\t다 😀",null,"가나다"}
         );
         for (String[] fixture : cases) {
-            Boolean actual = jdbc.queryForObject("SELECT map_store_partner_matches(map_normalize_name(?),map_normalize_name(?),map_normalize_name(?))",
-                    Boolean.class, fixture[0], fixture[1], fixture[2]);
-            assertThat(actual).as(Arrays.toString(fixture)).isEqualTo(legacyMatches(fixture[0],fixture[1],fixture[2]));
+            String address = fixture.length > 3 ? fixture[3] : null;
+            Boolean actual = jdbc.queryForObject("SELECT map_store_partner_matches(map_normalize_name(?),map_normalize_name(?),map_normalize_name(?),map_normalize_name(?))",
+                    Boolean.class, fixture[0], fixture[1], fixture[2], address);
+            assertThat(actual).as(Arrays.toString(fixture)).isEqualTo(javaMatches(fixture[0],fixture[1],fixture[2],address));
         }
     }
 
@@ -132,7 +140,7 @@ class StoreReadEligibilityIntegrationTest {
         store(1,1,"무관한 매장","소매",37.5);
         store(2,1,"GS25 정상","소매",37.5005);
         store(3,2,"다락 요양","요양",37.5005);
-        store(4,2,"다락 창고","저 장",37.5005);
+        store(4,2,"다락 창고점","저 장",37.5005);
         var parameters = parameters(null).addValue("radiusMeters",1000.0).addValue("limit",300);
         assertThat(ids("findStoreIdsInRadius",parameters)).containsExactlyInAnyOrder(1L,2L,3L,4L);
         assertThat(ids("findEligibleStoreIdsWithinRadius",parameters)).containsExactlyInAnyOrder(2L,4L);
@@ -173,7 +181,7 @@ class StoreReadEligibilityIntegrationTest {
         store(4,1,"GS25_서초","소매",37.504);
         store(5,1,"GS25%서초","소매",37.505);
         store(6,1,"다른 가게","GS25",37.506);
-        store(7,2,"다락 창고","보관",37.507);
+        store(7,2,"다락 창고점","보관",37.507);
         var parameters = parameters(null).addValue("keyword","gs25");
         assertThat(ids("searchEligibleNearbyStoreIds",parameters)).containsExactly(1L,2L,4L,5L);
         parameters.addValue("keyword","gs25\\_");
@@ -197,7 +205,7 @@ class StoreReadEligibilityIntegrationTest {
         store(1,1,"GS25 정상","소매",37.5);
         store(2,1,"다른 매장","소매",37.5);
         store(3,2,"다락 요양","요양",37.5);
-        store(4,2,"다락 창고","보 관",37.5);
+        store(4,2,"다락 창고점","보 관",37.5);
         store(5,3,"Alpha 중지","카페",37.5);
         jdbc.update("UPDATE benefit SET active=false WHERE partnerId=3");
         LocalContainerEntityManagerFactoryBean factory = new LocalContainerEntityManagerFactoryBean();
@@ -252,15 +260,16 @@ class StoreReadEligibilityIntegrationTest {
         return value == null ? "" : NON_SEARCH.matcher(value.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
-    private boolean legacyMatches(String name, String business, String partner) {
+    private boolean javaMatches(String name, String business, String partner, String address) {
         String normalized = normalize(partner);
         List<String> aliases = switch (normalized) {
             case "gs25", "지에스25" -> List.of("gs25","지에스25");
             case "cu", "씨유" -> List.of("cu","씨유");
             case "세븐일레븐", "7eleven" -> List.of("세븐일레븐","7eleven");
+            case "미니창고다락" -> List.of("미니창고다락", "다락");
             default -> List.of(normalized);
         };
         return aliases.stream().anyMatch(alias -> !alias.isEmpty() && normalize(name).contains(alias))
-                && StorePartnerBusinessPolicy.matches(partner,business);
+                && StorePartnerBusinessPolicy.matches(partner,name,business,address);
     }
 }

@@ -71,7 +71,7 @@ class PostgresBenefitSchemaIntegrationTest {
                         .formatted("a".repeat(64), "a".repeat(64)), vectorLiteral(1536));
         Flyway.configure().dataSource(dataSource)
                 .locations("classpath:db/migration", "classpath:db/migration-postgresql")
-                .outOfOrder(true).load().migrate();
+                .outOfOrder(true).target(MigrationVersion.fromVersion("20261023.1")).load().migrate();
         assertThat(postgresFlyway.info().applied())
                 .as("applied migration states: %s", java.util.Arrays.stream(postgresFlyway.info().applied())
                         .map(migration -> migration.getScript() + "=" + migration.getState()).toList())

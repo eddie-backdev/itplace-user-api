@@ -24,10 +24,13 @@ import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
 import com.itplace.userapi.reference.ReferenceDataService;
 import com.itplace.userapi.partner.entity.Partner;
 import com.itplace.userapi.map.service.PartnerBenefitCacheService;
+import com.itplace.userapi.map.service.StorePartnerBusinessPolicy;
 import com.itplace.userapi.partner.repository.PartnerRepository;
 import com.itplace.userapi.partner.service.PartnerImagePolicy;
+import com.itplace.userapi.benefit.support.BenefitPolicySelector;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -300,6 +303,7 @@ public class BenefitImportServiceImpl implements BenefitImportService {
             Map<String, BenefitCarrierPolicy> policyBySourceKey,
             Map<String, Optional<String>> categoryCache
     ) {
+        items.forEach(item -> normalizeDarakSourceIdentity(item, carrier));
         List<String> partnerNames = items.stream()
                 .flatMap(item -> partnerLookupNames(item).stream())
                 .distinct()
@@ -311,9 +315,12 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         Map<String, Set<String>> explicitCategories = new LinkedHashMap<>();
         Map<String, Set<String>> inferredCategories = new LinkedHashMap<>();
         for (BenefitSnapshotImportRequest.BenefitSnapshotItem item : items) {
-            Partner partner = upsertTargets.get(item.getPartnerName());
+            BenefitCarrierPolicy existingPolicy = policyBySourceKey.get(item.getSourceKey());
+            Partner canonicalDarakPartner = existingDarakPartner(existingPolicy, carrier, item.getSourceKey());
+            String targetName = item.getPartnerName();
+            Partner partner = canonicalDarakPartner != null ? canonicalDarakPartner : upsertTargets.get(targetName);
             if (partner == null) {
-                partner = existingPartnerByName.get(item.getPartnerName());
+                partner = existingPartnerByName.get(targetName);
             }
             if (partner == null) {
                 partner = partnerLookupNames(item).stream()
@@ -322,26 +329,27 @@ public class BenefitImportServiceImpl implements BenefitImportService {
                         .findFirst()
                         .orElseGet(Partner::new);
             }
-            partner.setPartnerName(item.getPartnerName());
+            if (canonicalDarakPartner == null) {
+                partner.setPartnerName(item.getPartnerName());
+            }
             partner.setImage(PartnerImagePolicy.resolveCanonicalImage(
                     partner.getImage(),
                     item.getPartnerImage()
             ));
-            BenefitCarrierPolicy existingPolicy = policyBySourceKey.get(item.getSourceKey());
             if (isCategoryCandidate(item, existingPolicy, carrier)) {
                 String retainedSourceCategory = existingPolicy == null ? null : existingPolicy.getSourceCategory();
                 String label = item.getPartnerCategory();
                 String resolvedLabel = resolveCategory(carrier, label, categoryCache);
                 if (StringUtils.hasText(label) && resolvedLabel != null && resolvedLabel.equals(label.trim())) {
-                    explicitCategories.computeIfAbsent(item.getPartnerName(), ignored -> new LinkedHashSet<>()).add(resolvedLabel);
+                    explicitCategories.computeIfAbsent(targetName, ignored -> new LinkedHashSet<>()).add(resolvedLabel);
                 } else {
                     String resolvedCategory = resolvePartnerCategory(carrier, item, retainedSourceCategory, categoryCache);
                     if (resolvedCategory != null) {
-                        inferredCategories.computeIfAbsent(item.getPartnerName(), ignored -> new LinkedHashSet<>()).add(resolvedCategory);
+                        inferredCategories.computeIfAbsent(targetName, ignored -> new LinkedHashSet<>()).add(resolvedCategory);
                     }
                 }
             }
-            upsertTargets.put(item.getPartnerName(), partner);
+            upsertTargets.put(targetName, partner);
         }
 
         upsertTargets.forEach((name, partner) -> {
@@ -358,8 +366,63 @@ public class BenefitImportServiceImpl implements BenefitImportService {
             }
         });
 
-        return partnerRepository.saveAll(new ArrayList<>(upsertTargets.values())).stream()
-                .collect(Collectors.toMap(Partner::getPartnerName, Function.identity(), (first, ignored) -> first));
+        List<String> targetNames = new ArrayList<>(upsertTargets.keySet());
+        List<Partner> savedPartners = partnerRepository.saveAll(targetNames.stream().map(upsertTargets::get).toList());
+        Map<String, Partner> savedByInputName = new LinkedHashMap<>();
+        for (int index = 0; index < targetNames.size(); index++) {
+            savedByInputName.put(targetNames.get(index), savedPartners.get(index));
+        }
+        return savedByInputName;
+    }
+
+    private void normalizeDarakSourceIdentity(
+            BenefitSnapshotImportRequest.BenefitSnapshotItem item,
+            Carrier carrier
+    ) {
+        String canonicalName = isDarakCafeSource(carrier, item.getSourceKey()) ? "다락"
+                : isDarakStorageSource(carrier, item.getSourceKey()) ? "미니창고 다락" : null;
+        if (canonicalName == null) return;
+        boolean cafeHasStorageIdentity = "다락".equals(canonicalName)
+                && ("미니창고다락".equals(StorePartnerBusinessPolicy.normalize(item.getPartnerName()))
+                || item.getPartnerAliases() != null && item.getPartnerAliases().stream()
+                .map(StorePartnerBusinessPolicy::normalize).anyMatch("미니창고다락"::equals));
+        boolean cafeHasStorageArtwork = "다락".equals(canonicalName) && isDarakStorageArtwork(item.getPartnerImage());
+        item.setPartnerName(canonicalName);
+        item.setPartnerAliases(List.of(canonicalName));
+        item.setPartnerCategory("다락".equals(canonicalName) ? "푸드" : "생활/편의");
+        if (cafeHasStorageIdentity || cafeHasStorageArtwork) item.setPartnerImage(null);
+    }
+
+    private boolean isDarakStorageArtwork(String imageUrl) {
+        if (!StringUtils.hasText(imageUrl)) return false;
+        try {
+            String path = java.net.URI.create(imageUrl.trim()).getPath();
+            return path != null && "/img/dalock.png".equalsIgnoreCase(path);
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private Partner existingDarakPartner(BenefitCarrierPolicy policy, Carrier carrier, String sourceKey) {
+        if (policy == null || policy.getBenefit() == null || policy.getBenefit().getPartner() == null) return null;
+        String expectedName = isDarakCafeSource(carrier, sourceKey) ? "다락"
+                : isDarakStorageSource(carrier, sourceKey) ? "미니창고다락" : null;
+        Partner partner = policy.getBenefit().getPartner();
+        return expectedName != null && StorePartnerBusinessPolicy.normalize(partner.getPartnerName()).equals(expectedName)
+                ? partner : null;
+    }
+
+    private boolean isDarakCafeSource(Carrier carrier, String sourceKey) {
+        return carrier == Carrier.LGU && "LGU:local530".equals(sourceKey);
+    }
+
+    private boolean isDarakStorageSource(Carrier carrier, String sourceKey) {
+        return switch (carrier) {
+            case SKT -> "SKT:5209할인형".equals(sourceKey) || "SKT:5209적립형".equals(sourceKey);
+            case KT -> "KT:c22142".equals(sourceKey);
+            case LGU -> "LGU:711080".equals(sourceKey);
+            default -> false;
+        };
     }
 
     private String resolvePartnerCategory(
@@ -504,7 +567,6 @@ public class BenefitImportServiceImpl implements BenefitImportService {
                     : null);
             target.setPublicationReviewedAt(item.getPublicationReviewedAt() != null
                     ? item.getPublicationReviewedAt() : target.getPublicationReviewedAt());
-            target.setActive(!held && (item.getActive() == null || item.getActive()));
         }
         target.setSourceKey(item.getSourceKey());
         target.setSourceUrl(item.getSourceUrl());
@@ -516,6 +578,10 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         }
         target.setSourceLimitText(item.getSourceLimitText());
         target.setConditions(item.getConditions());
+        if (!archived) {
+            target.setActive(!held && (item.getActive() == null || item.getActive())
+                    && !BenefitPolicySelector.isExpiredKtEvent(target, Instant.now()));
+        }
         target.setCarrierBenefitName(item.getBenefitName());
         MembershipOptionType incomingOption = item.getMembershipOptionType();
         String incomingOptionLabel = item.getSourceOptionLabel();
@@ -814,7 +880,17 @@ public class BenefitImportServiceImpl implements BenefitImportService {
 
     private String resolveCanonicalKey(Partner partner, BenefitSnapshotImportRequest.BenefitSnapshotItem item) {
         String partnerKey = partner.getPartnerId() == null ? item.getPartnerName() : partner.getPartnerId().toString();
+        if (isSktProgramCampaign(item)) {
+            return normalize(partnerKey) + ":" + normalize(item.getSourceKey());
+        }
         return normalize(partnerKey) + ":" + normalize(item.getBenefitName());
+    }
+
+    private boolean isSktProgramCampaign(BenefitSnapshotImportRequest.BenefitSnapshotItem item) {
+        return item.getSourceCategory() != null
+                && (item.getSourceCategory().equalsIgnoreCase("SKT_VIP_PICK")
+                || item.getSourceCategory().equalsIgnoreCase("SKT_T_DAY"))
+                && StringUtils.hasText(item.getSourceKey());
     }
 
     private String resolveBenefitUrl(BenefitSnapshotImportRequest.BenefitSnapshotItem item) {

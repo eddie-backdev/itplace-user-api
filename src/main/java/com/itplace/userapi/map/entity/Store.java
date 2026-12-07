@@ -50,6 +50,10 @@ public class Store {
     @Column(name = "mapNormalizedBusiness", insertable = false, updatable = false)
     private String mapNormalizedBusiness;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "mapNormalizedAddress", insertable = false, updatable = false)
+    private String mapNormalizedAddress;
+
     @Column(name = "business")
     private String business;
 

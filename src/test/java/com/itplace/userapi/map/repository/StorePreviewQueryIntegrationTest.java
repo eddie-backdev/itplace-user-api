@@ -50,7 +50,7 @@ class StorePreviewQueryIntegrationTest {
                     location geometry(Point,4326), latitude numeric(15,12), longitude numeric(15,12), active boolean,
                     address text, roadName text, roadAddress text, postCode text, hasCoupon boolean);
                 CREATE INDEX ON store USING gist(location);
-                INSERT INTO partner SELECT n, CASE WHEN n=2 THEN '다락' ELSE '제휴사'||n END,
+                INSERT INTO partner SELECT n, CASE WHEN n=2 THEN '미니창고 다락' ELSE '제휴사'||n END,
                     CASE WHEN n=2 THEN '보관' ELSE '생활' END, NULL FROM generate_series(1,9) n;
                 INSERT INTO benefit SELECT n,n,CASE WHEN n=4 THEN false WHEN n=7 THEN NULL ELSE true END
                     FROM generate_series(1,9) n WHERE n<>6;
@@ -62,7 +62,7 @@ class StorePreviewQueryIntegrationTest {
                 INSERT INTO benefitCarrierPolicy (benefitId,active,usageType) VALUES (1,true,'both');
                 INSERT INTO store (storeId,partnerId,storeName,business,latitude,longitude,active)
                     VALUES (1,1,'첫 매장','소매',37.5,127,true),(2,1,'동일 거리','소매',37.5,127,true),
-                    (3,2,'다락 보관','보관',37.5005,127,true),(4,2,'다락 요양','요양',37.5,127,true),
+                    (3,2,'다락 보관점','보관',37.5005,127,true),(4,2,'다락 요양','요양',37.5,127,true),
                     (5,3,'온라인','소매',37.5,127,true),(6,4,'혜택 중지','소매',37.5,127,true),
                     (7,5,'정책 중지','소매',37.5,127,true),(8,6,'혜택 없음','소매',37.5,127,true),
                     (9,7,'기존 활성값 NULL','소매',37.5,127,true),(10,8,'사용처 NULL','소매',37.5,127,true),
@@ -77,6 +77,11 @@ class StorePreviewQueryIntegrationTest {
                 "/db/migration/V20260911_0002__store_map_read_normalization.sql")) {
             jdbc.execute("DROP FUNCTION IF EXISTS map_store_partner_matches(text,text,text), map_normalize_name(text)");
             jdbc.execute(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        try (var input = getClass().getResourceAsStream(
+                "/db/migration/V20261207_0002__darak_map_read_evidence.sql")) {
+            String migration = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            jdbc.execute(migration.substring(0, migration.indexOf("DO $$")));
         }
         try (var input = getClass().getResourceAsStream(
                 "/db/migration/V20260911_0001__index_store_keyword_and_normalize_active.sql")) {

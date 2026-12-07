@@ -31,6 +31,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class BenefitRagDocumentBuilderTest {
 
     @Test
+    void buildPendingDocumentsExcludesDatedSktDetailOnlyCampaignsFromLegacySearch() {
+        Benefit benefit = Benefit.builder().benefitId(900L).benefitName("12월 VIP PICK")
+                .partner(Partner.builder().partnerId(10L).partnerName("제휴처").build()).active(true).build();
+        BenefitCarrierPolicy campaign = BenefitCarrierPolicy.builder().benefitCarrierPolicyId(901L)
+                .benefit(benefit).carrier(Carrier.SKT).active(true).sourceCategory("SKT_VIP_PICK")
+                .carrierBenefitName("12월 VIP PICK 혜택").build();
+
+        var pending = new BenefitRagDocumentBuilder(new BenefitRagMetadataClassifier())
+                .buildPendingDocuments(benefit, List.of(campaign), List.of());
+
+        assertThat(pending).isEmpty();
+    }
+
+    @Test
     void koreanBusinessTypeLabelsAreGroundedAndUnknownTypesStayGeneric() {
         assertThat(BenefitBusinessTypeLabels.koreanLabel("CONVENIENCE_STORE")).isEqualTo("편의점");
         assertThat(BenefitBusinessTypeLabels.koreanLabel("EDUCATION")).isEqualTo("교육 학원");

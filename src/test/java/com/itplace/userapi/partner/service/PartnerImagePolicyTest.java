@@ -6,6 +6,43 @@ import org.junit.jupiter.api.Test;
 
 class PartnerImagePolicyTest {
 
+    private static final String KNOWN_BAD_LGU_PHOTO =
+            "https://images.itplace.click/img/logo-d808614cd013e86c.ico";
+
+    @Test
+    void replacesKnownBadCanonicalImageAndKeepsCorrectedImageOnRepeatedImport() {
+        String corrected = "https://images.itplace.click/img/lgu/official/photo.webp";
+
+        String firstImport = PartnerImagePolicy.resolveCanonicalImage(KNOWN_BAD_LGU_PHOTO, corrected);
+
+        assertThat(firstImport).isEqualTo(corrected);
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(firstImport, corrected)).isEqualTo(corrected);
+    }
+
+    @Test
+    void doesNotRestoreKnownBadImageFromStaleSnapshot() {
+        String corrected = "https://images.itplace.click/img/lgu/official/photo.webp";
+
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(corrected, KNOWN_BAD_LGU_PHOTO)).isEqualTo(corrected);
+    }
+
+    @Test
+    void preservesOtherCanonicalImagesIncludingMembershipLogos() {
+        String membershipLogo = "https://images.itplace.click/img/lgu/membership-logo.png";
+
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(KNOWN_BAD_LGU_PHOTO, membershipLogo))
+                .isEqualTo(membershipLogo);
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(membershipLogo, KNOWN_BAD_LGU_PHOTO))
+                .isEqualTo(membershipLogo);
+    }
+
+    @Test
+    void clearsKnownBadImageWhenNoValidReplacementIsAvailable() {
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(KNOWN_BAD_LGU_PHOTO, KNOWN_BAD_LGU_PHOTO)).isNull();
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(KNOWN_BAD_LGU_PHOTO, null)).isNull();
+        assertThat(PartnerImagePolicy.resolveCanonicalImage(null, KNOWN_BAD_LGU_PHOTO)).isNull();
+    }
+
     @Test
     void keepsExistingCanonicalImageWhenCarrierCandidateDiffers() {
         String existing = "https://brand-assets.r2.dev/partners/gs25/logo.webp";

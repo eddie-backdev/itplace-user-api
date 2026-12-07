@@ -195,7 +195,7 @@ class StoreRepositoryQueryContractTest {
     void previewQuery_appliesStoredNameAndBusinessEligibilityBeforeLimit() {
         assertThat(queryValue("findStorePreviewsInView"))
                 .containsSubsequence(
-                        "map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName)",
+                        "map_store_partner_matches(s.mapNormalizedName, s.mapNormalizedBusiness, p.mapNormalizedName, s.mapNormalizedAddress)",
                         "ORDER BY",
                         "LIMIT :limit"
                 )

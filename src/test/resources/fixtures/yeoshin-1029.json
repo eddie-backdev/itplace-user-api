@@ -1,0 +1,271 @@
+{
+  "conditions": {
+    "products": [],
+    "availability": [],
+    "limits": [],
+    "usage": [],
+    "exclusions": [],
+    "offers": [
+      {
+        "key": "offer-79dc809a5917f1a4",
+        "title": "여신티켓 LGU+ 멤버십",
+        "sourceText": null,
+        "usageType": "UNKNOWN",
+        "gradeCodes": [
+          "VVIP",
+          "VIP",
+          "BASIC"
+        ],
+        "allGrades": false,
+        "products": [],
+        "availability": [],
+        "limits": [
+          "VVIP 등급 : 7%할인(10만원 이상 결제 시)",
+          "VIP 이상 : 6%할인(5만원 이상 결제 시)",
+          "우수 이상 : 5%할인(2만원 이상 결제 시)",
+          "월 1회",
+          "VVIP 등급 7% 할인(10만원 이상 결제 시, 최대 7만원 할인)",
+          "VIP 이상 6% 할인(5만원 이상 결제 시, 최대 3만원 할인)",
+          "우수 이상 5% 할인(2만원 이상 결제 시, 최대 1만원 할인)"
+        ],
+        "usage": [],
+        "exclusions": [],
+        "channelEvidence": [],
+        "sourcePath": null,
+        "facts": [
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 7,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "VVIP 등급 : 7%할인(10만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 100000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "VVIP 등급 : 7%할인(10만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 6,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "VIP 이상 : 6%할인(5만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 50000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "VIP 이상 : 6%할인(5만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 5,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "우수 이상 : 5%할인(2만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 20000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "우수 이상 : 5%할인(2만원 이상 결제 시)",
+            "sourcePath": null
+          },
+          {
+            "type": "USAGE_LIMIT",
+            "value": 1,
+            "unit": "COUNT",
+            "period": "MONTH",
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "월 1회",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 7,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "VVIP 등급 7% 할인(10만원 이상 결제 시, 최대 7만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_AMOUNT",
+            "value": 70000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MAX",
+            "sourceText": "VVIP 등급 7% 할인(10만원 이상 결제 시, 최대 7만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 100000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "VVIP 등급 7% 할인(10만원 이상 결제 시, 최대 7만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 6,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "VIP 이상 6% 할인(5만원 이상 결제 시, 최대 3만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_AMOUNT",
+            "value": 30000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MAX",
+            "sourceText": "VIP 이상 6% 할인(5만원 이상 결제 시, 최대 3만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 50000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "VIP 이상 6% 할인(5만원 이상 결제 시, 최대 3만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_RATE",
+            "value": 5,
+            "unit": "PERCENT",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "EXACT",
+            "sourceText": "우수 이상 5% 할인(2만원 이상 결제 시, 최대 1만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "DISCOUNT_AMOUNT",
+            "value": 10000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MAX",
+            "sourceText": "우수 이상 5% 할인(2만원 이상 결제 시, 최대 1만원 할인)",
+            "sourcePath": null
+          },
+          {
+            "type": "MIN_SPEND",
+            "value": 20000,
+            "unit": "KRW",
+            "period": null,
+            "basisAmount": null,
+            "basisUnit": null,
+            "sharedLimitGroup": null,
+            "qualifier": "MIN",
+            "sourceText": "우수 이상 5% 할인(2만원 이상 결제 시, 최대 1만원 할인)",
+            "sourcePath": null
+          }
+        ]
+      }
+    ],
+    "offerResolution": "SINGLE",
+    "channelDecision": {
+      "version": "1",
+      "reason": null,
+      "evidence": [],
+      "exclusions": []
+    },
+    "sourceBlocks": [],
+    "normalizationIssues": [],
+    "programWindow": null
+  },
+  "tierBenefits": [
+    {
+      "carrier": "LGU",
+      "grade": "VVIP",
+      "context": "7%할인(10만원 이상 결제 시)\n6%할인(5만원 이상 결제 시)\n5%할인(2만원 이상 결제 시)",
+      "onlineContext": null,
+      "offlineContext": null,
+      "isAll": false,
+      "offerKey": "offer-79dc809a5917f1a4"
+    },
+    {
+      "carrier": "LGU",
+      "grade": "VIP",
+      "context": "6%할인(5만원 이상 결제 시)\n5%할인(2만원 이상 결제 시)",
+      "onlineContext": null,
+      "offlineContext": null,
+      "isAll": false,
+      "offerKey": "offer-79dc809a5917f1a4"
+    },
+    {
+      "carrier": "LGU",
+      "grade": "BASIC",
+      "context": "5%할인(2만원 이상 결제 시)",
+      "onlineContext": null,
+      "offlineContext": null,
+      "isAll": false,
+      "offerKey": "offer-79dc809a5917f1a4"
+    }
+  ]
+}

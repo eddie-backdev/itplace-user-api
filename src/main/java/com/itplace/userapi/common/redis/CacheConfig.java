@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.itplace.userapi.map.dto.BenefitCacheDto;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,8 +31,8 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 @EnableCaching
 public class CacheConfig {
 
-    private static final String PARTNER_BENEFITS_CACHE = "partner-benefits-v3";
-    private static final String MAP_STORE_CLUSTERS_CACHE = "map-store-clusters";
+    private static final String PARTNER_BENEFITS_CACHE = "partner-benefits-v5";
+    private static final String MAP_STORE_CLUSTERS_CACHE = "map-store-clusters-v2";
 
     /**
      * Redis의 로컬 통계는 get, hit, miss counter를 각각 읽어 snapshot을 만든다.
@@ -81,10 +83,28 @@ public class CacheConfig {
                 .initialCacheNames(Set.of(PARTNER_BENEFITS_CACHE, MAP_STORE_CLUSTERS_CACHE))
                 .withInitialCacheConfigurations(Map.of(
                         // 변경 시 무효화·재적재한다. 드물게 변경되는 전체 혜택은 약 1.1 MB다.
-                        PARTNER_BENEFITS_CACHE, config.entryTtl(Duration.ofDays(7))
+                        PARTNER_BENEFITS_CACHE, config.entryTtl(benefitCacheTtl())
                                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(benefitSerializer)),
                         MAP_STORE_CLUSTERS_CACHE, config.entryTtl(Duration.ofMinutes(1))
                 ))
                 .build();
+    }
+
+    private RedisCacheWriter.TtlFunction benefitCacheTtl() {
+        Duration defaultTtl = Duration.ofDays(7);
+        return (key, value) -> {
+            if (!(value instanceof List<?> benefits)) return defaultTtl;
+            Instant expiresAt = benefits.stream()
+                    .filter(BenefitCacheDto.class::isInstance)
+                    .map(BenefitCacheDto.class::cast)
+                    .map(BenefitCacheDto::getCacheExpiresAt)
+                    .filter(java.util.Objects::nonNull)
+                    .min(Comparator.naturalOrder())
+                    .orElse(null);
+            if (expiresAt == null) return defaultTtl;
+            Duration untilExpiry = Duration.between(Instant.now(), expiresAt);
+            return untilExpiry.isNegative() || untilExpiry.isZero() ? Duration.ofMillis(1)
+                    : untilExpiry.compareTo(defaultTtl) < 0 ? untilExpiry : defaultTtl;
+        };
     }
 }

@@ -813,12 +813,14 @@ public class StoreServiceImpl implements StoreService {
         Map<String, PartnerNames> names = new HashMap<>();
         return stores.stream().filter(store -> store != null && store.getPartner() != null
                 && isStoreMatchedToPartner(store.getStoreName(), store.getBusiness(),
+                        store.getRoadAddress() == null || store.getRoadAddress().isBlank()
+                                ? store.getAddress() : store.getRoadAddress(),
                         store.getPartner().getPartnerName(), names)).toList();
     }
 
     private record PartnerNames(String normalized, List<String> aliases) {}
 
-    private boolean isStoreMatchedToPartner(String storeName, String business, String partnerName,
+    private boolean isStoreMatchedToPartner(String storeName, String business, String roadAddress, String partnerName,
                                              Map<String, PartnerNames> namesByPartner) {
         PartnerNames names = namesByPartner.computeIfAbsent(partnerName, name -> {
             String normalized = normalizeSearchText(name);
@@ -826,13 +828,15 @@ public class StoreServiceImpl implements StoreService {
                 case "gs25", "지에스25" -> List.of("gs25", "지에스25");
                 case "cu", "씨유" -> List.of("cu", "씨유");
                 case "세븐일레븐", "7eleven" -> List.of("세븐일레븐", "7eleven");
+                case "미니창고다락" -> List.of("미니창고다락", "다락");
                 default -> List.of(normalized);
             };
             return new PartnerNames(normalized, aliases);
         });
         String normalizedStoreName = normalizeSearchText(storeName);
         return names.aliases().stream().anyMatch(alias -> !alias.isBlank() && normalizedStoreName.contains(alias))
-                && StorePartnerBusinessPolicy.matchesNormalizedPartner(names.normalized(), business);
+                && StorePartnerBusinessPolicy.matchesNormalizedPartner(
+                        names.normalized(), storeName, business, roadAddress);
     }
 
     private boolean isStrictPartnerKeywordMatch(Store response, String keyword) {
