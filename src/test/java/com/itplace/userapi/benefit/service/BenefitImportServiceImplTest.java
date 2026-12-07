@@ -17,6 +17,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.itplace.userapi.benefit.BenefitCode;
 import com.itplace.userapi.benefit.dto.BenefitConditions;
+import com.itplace.userapi.benefit.dto.BenefitOffer;
+import com.itplace.userapi.benefit.dto.OfferResolution;
 import com.itplace.userapi.benefit.dto.request.BenefitSnapshotImportRequest;
 import com.itplace.userapi.benefit.dto.response.BenefitSnapshotImportResponse;
 import com.itplace.userapi.benefit.dto.response.BenefitSnapshotImportStatus;
@@ -401,6 +403,27 @@ class BenefitImportServiceImplTest {
     }
 
     @Test
+    void importSnapshotDeactivatesExplicitlyExpiredKtEvent() {
+        BenefitSnapshotImportRequest request = request();
+        request.setCarrier(Carrier.KT);
+        var item = request.getBenefits().get(0);
+        item.setSourceKey("KT:expired-event");
+        item.setSourceCategory("달.달.혜택");
+        item.setConditions(new BenefitConditions(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(new BenefitOffer("offer-event", "맥도날드 KT 멤버십",
+                        "[달.달.혜택] 기간 이벤트", UsageType.OFFLINE, List.of(), true,
+                        List.of(), List.of("▶ 대상 : KT 멤버십 전등급\n- 기간 : 2024.11.02(토) ~ 2024.11.30(토)",
+                                "▶ 대상 : KT 멤버십 전등급\n※ 이벤트 기간 중 다른 제휴사로 달.달.혜택을 이미 사용한 경우, 중복 이용 불가"),
+                        List.of(), List.of(), List.of(), List.of())), OfferResolution.SINGLE, null));
+
+        service.importSnapshot(request, "internal-key");
+
+        ArgumentCaptor<Iterable<BenefitCarrierPolicy>> policyCaptor = iterableCaptor();
+        verify(benefitCarrierPolicyRepository).saveAll(policyCaptor.capture());
+        assertThat(toList(policyCaptor.getValue()).get(0).getActive()).isFalse();
+    }
+
+    @Test
     void importsMixedGradeContextsWithoutTrustingLegacyAllFlags() {
         BenefitSnapshotImportRequest request = request();
         BenefitSnapshotImportRequest.BenefitSnapshotItem item = request.getBenefits().get(0);
@@ -582,6 +605,200 @@ class BenefitImportServiceImplTest {
             assertThat(tier.getContext()).isEqualTo("VIP 20% 할인");
         });
         verify(carrierTierBenefitRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    void reimportWithPreviousDarakNameKeepsCanonicalStoragePartnerAndBenefitIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.SKT, "SKT:5209할인형", "다락", "미니창고 다락", 183L);
+    }
+
+    @Test
+    void reimportWithCanonicalDarakNameKeepsCanonicalStoragePartnerAndBenefitIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.SKT, "SKT:5209할인형", "미니창고 다락", "미니창고 다락", 183L);
+    }
+
+    @Test
+    void ktStorageReimportWithPreviousDarakNameKeepsCanonicalPartnerIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.KT, "KT:c22142", "다락", "미니창고 다락", 183L);
+    }
+
+    @Test
+    void lguStorageReimportWithPreviousDarakNameKeepsCanonicalPartnerIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.LGU, "LGU:711080", "다락", "미니창고 다락", 183L);
+    }
+
+    @Test
+    void cafeReimportWithPreviousStorageNameKeepsCanonicalCafePartnerAndBenefitIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.LGU, "LGU:local530", "미니창고 다락", "다락", 8L);
+    }
+
+    @Test
+    void cafeReimportWithCanonicalNameKeepsCanonicalCafePartnerAndBenefitIdentity() {
+        assertDarakReimportKeepsPartner(Carrier.LGU, "LGU:local530", "다락", "다락", 8L);
+    }
+
+    @Test
+    void correctlyIdentifiedCafeCanStillAdoptItsCanonicalImageCandidate() {
+        Partner cafe = Partner.builder().partnerId(8L).partnerName("다락").build();
+        Benefit existingBenefit = Benefit.builder().benefitId(530L).partner(cafe).canonicalKey("8:다락").build();
+        BenefitCarrierPolicy existingPolicy = BenefitCarrierPolicy.builder().benefitCarrierPolicyId(530L)
+                .carrier(Carrier.LGU).sourceKey("LGU:local530").benefit(existingBenefit).build();
+        BenefitSnapshotImportRequest request = request();
+        request.setCarrier(Carrier.LGU);
+        request.getBenefits().get(0).setSourceKey("LGU:local530");
+        request.getBenefits().get(0).setPartnerName("다락");
+        request.getBenefits().get(0).setPartnerAliases(List.of("다락"));
+        request.getBenefits().get(0).setPartnerImage("https://images.itplace.click/img/darak-cafe.png");
+        when(benefitCarrierPolicyRepository.findAllByCarrierAndSourceKeyInWithBenefit(
+                Carrier.LGU, List.of("LGU:local530"))).thenReturn(List.of(existingPolicy));
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(cafe.getImage()).isEqualTo("https://images.itplace.click/img/darak-cafe.png");
+    }
+
+    @Test
+    void sameOldPartnerNameIsSplitByLguSourceIdentityWithoutMergingBenefits() {
+        Partner cafe = Partner.builder().partnerId(8L).partnerName("다락").build();
+        Partner storage = Partner.builder().partnerId(183L).partnerName("미니창고 다락").build();
+        Benefit cafeBenefit = Benefit.builder().benefitId(530L).partner(cafe).canonicalKey("8:다락").build();
+        Benefit storageBenefit = Benefit.builder().benefitId(711080L).partner(storage)
+                .canonicalKey("183:다락").build();
+        BenefitCarrierPolicy cafePolicy = BenefitCarrierPolicy.builder().benefitCarrierPolicyId(530L)
+                .carrier(Carrier.LGU).sourceKey("LGU:local530").benefit(cafeBenefit).build();
+        BenefitCarrierPolicy storagePolicy = BenefitCarrierPolicy.builder().benefitCarrierPolicyId(711080L)
+                .carrier(Carrier.LGU).sourceKey("LGU:711080").benefit(storageBenefit).build();
+        BenefitSnapshotImportRequest request = request();
+        request.setCarrier(Carrier.LGU);
+        var cafeItem = request.getBenefits().get(0);
+        cafeItem.setSourceKey("LGU:local530");
+        cafeItem.setPartnerName("다락");
+        cafeItem.setPartnerImage("https://images.itplace.click/img/darak/storage.png");
+        cafeItem.setPartnerAliases(List.of("다락", "미니창고 다락"));
+        var storageItem = new BenefitSnapshotImportRequest.BenefitSnapshotItem();
+        storageItem.setSourceKey("LGU:711080");
+        storageItem.setPartnerName("다락");
+        storageItem.setPartnerImage("https://images.itplace.click/img/darak/storage.png");
+        storageItem.setPartnerAliases(List.of("다락", "미니창고 다락"));
+        storageItem.setPartnerCategory("푸드");
+        storageItem.setMainCategory(MainCategory.BASIC_BENEFIT);
+        storageItem.setBenefitName("보관 할인");
+        storageItem.setType(BenefitType.DISCOUNT);
+        storageItem.setBenefitPolicyCode(BenefitPolicyCode.DAILY_ONCE);
+        storageItem.setUsageType(UsageType.OFFLINE);
+        storageItem.setSourceUrl("https://source.example/darak-storage");
+        storageItem.setSourceEvidenceId(902L);
+        storageItem.setSourceCapturedAt(Instant.parse("2026-08-13T00:00:00Z"));
+        storageItem.setActive(true);
+        storageItem.setTierBenefits(List.of(tier(Grade.VIP, "VIP 할인", false)));
+        request.setBenefits(List.of(cafeItem, storageItem));
+        when(partnerRepository.findAllByPartnerNameIn(List.of("다락", "미니창고 다락")))
+                .thenReturn(List.of(cafe, storage));
+        when(benefitCarrierPolicyRepository.findAllByCarrierAndSourceKeyInWithBenefit(
+                Carrier.LGU, List.of("LGU:local530", "LGU:711080")))
+                .thenReturn(List.of(cafePolicy, storagePolicy));
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(cafe.getPartnerName()).isEqualTo("다락");
+        assertThat(storage.getPartnerName()).isEqualTo("미니창고 다락");
+        assertThat(cafeItem.getPartnerAliases()).containsExactly("다락");
+        assertThat(storageItem.getPartnerAliases()).containsExactly("미니창고 다락");
+        assertThat(cafeItem.getPartnerImage()).isNull();
+        assertThat(cafeItem.getPartnerCategory()).isEqualTo("푸드");
+        assertThat(storageItem.getPartnerCategory()).isEqualTo("생활/편의");
+        assertThat(cafeBenefit.getPartner()).isSameAs(cafe);
+        assertThat(storageBenefit.getPartner()).isSameAs(storage);
+        ArgumentCaptor<Iterable<Benefit>> benefits = iterableCaptor();
+        verify(benefitRepository).saveAll(benefits.capture());
+        assertThat(toList(benefits.getValue())).containsExactlyInAnyOrder(cafeBenefit, storageBenefit);
+    }
+
+    private void assertDarakReimportKeepsPartner(Carrier carrier, String sourceKey, String incomingPartnerName,
+                                                 String canonicalName, long partnerId) {
+        Partner canonicalPartner = Partner.builder().partnerId(partnerId).partnerName(canonicalName).build();
+        Benefit existingBenefit = Benefit.builder().benefitId(530L).partner(canonicalPartner)
+                .canonicalKey(partnerId + ":다락").build();
+        BenefitCarrierPolicy existingPolicy = BenefitCarrierPolicy.builder()
+                .benefitCarrierPolicyId(530L).carrier(carrier).sourceKey(sourceKey)
+                .benefit(existingBenefit).build();
+        BenefitSnapshotImportRequest request = request();
+        request.setCarrier(carrier);
+        request.getBenefits().get(0).setSourceKey(sourceKey);
+        request.getBenefits().get(0).setPartnerName(incomingPartnerName);
+        when(benefitCarrierPolicyRepository.findAllByCarrierAndSourceKeyInWithBenefit(carrier, List.of(sourceKey)))
+                .thenReturn(List.of(existingPolicy));
+
+        service.importSnapshot(request, "internal-key");
+
+        ArgumentCaptor<Iterable<Partner>> partners = iterableCaptor();
+        verify(partnerRepository).saveAll(partners.capture());
+        assertThat(toList(partners.getValue())).singleElement().satisfies(saved -> {
+            assertThat(saved).isSameAs(canonicalPartner);
+            assertThat(saved.getPartnerName()).isEqualTo(canonicalName);
+        });
+        assertThat(existingBenefit.getPartner()).isSameAs(canonicalPartner);
+        assertThat(existingBenefit.getPartner().getPartnerId()).isEqualTo(partnerId);
+    }
+
+    @Test
+    void sktCampaignCanonicalIdentitySeparatesRoundsAndReusesSameSourceKey() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        BenefitSnapshotImportRequest request = request();
+        var first = request.getBenefits().get(0);
+        first.setSourceKey("SKT:program:vip-pick:round-a:2026-12");
+        first.setSourceCategory("SKT_VIP_PICK");
+        first.setBenefitName("12월 배달 할인 쿠폰");
+        var second = campaignItem(first, "SKT:program:vip-pick:round-b:2026-12");
+        request.setBenefits(new java.util.ArrayList<>(List.of(first, second)));
+
+        service.importSnapshot(request, "internal-key");
+
+        ArgumentCaptor<Iterable<Benefit>> firstBenefits = iterableCaptor();
+        verify(benefitRepository).saveAll(firstBenefits.capture());
+        List<Benefit> saved = toList(firstBenefits.getValue());
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(0)).isNotSameAs(saved.get(1));
+        assertThat(saved).extracting(Benefit::getCanonicalKey).containsExactly(
+                "7:sktprogramvippickrounda202612",
+                "7:sktprogramvippickroundb202612");
+
+        ArgumentCaptor<Iterable<BenefitCarrierPolicy>> capturedPolicies = iterableCaptor();
+        verify(benefitCarrierPolicyRepository).saveAll(capturedPolicies.capture());
+        List<BenefitCarrierPolicy> storedPolicies = toList(capturedPolicies.getValue());
+        when(benefitCarrierPolicyRepository.findAllByCarrierAndSourceKeyInWithBenefit(
+                Carrier.SKT, List.of(first.getSourceKey(), second.getSourceKey())))
+                .thenReturn(storedPolicies);
+        clearInvocations(benefitRepository);
+
+        service.importSnapshot(request, "internal-key");
+
+        ArgumentCaptor<Iterable<Benefit>> repeatedBenefits = iterableCaptor();
+        verify(benefitRepository).saveAll(repeatedBenefits.capture());
+        assertThat(toList(repeatedBenefits.getValue())).containsExactlyElementsOf(saved);
+    }
+
+    private BenefitSnapshotImportRequest.BenefitSnapshotItem campaignItem(
+            BenefitSnapshotImportRequest.BenefitSnapshotItem original, String sourceKey) {
+        BenefitSnapshotImportRequest.BenefitSnapshotItem item = new BenefitSnapshotImportRequest.BenefitSnapshotItem();
+        item.setSourceKey(sourceKey);
+        item.setSourceCategory(original.getSourceCategory());
+        item.setPartnerName(original.getPartnerName());
+        item.setPartnerImage(original.getPartnerImage());
+        item.setPartnerCategory(original.getPartnerCategory());
+        item.setMainCategory(original.getMainCategory());
+        item.setBenefitName(original.getBenefitName());
+        item.setType(original.getType());
+        item.setBenefitPolicyCode(original.getBenefitPolicyCode());
+        item.setUsageType(original.getUsageType());
+        item.setSourceUrl(original.getSourceUrl());
+        item.setUrl(original.getUrl());
+        item.setActive(original.getActive());
+        item.setSourceEvidenceId(902L);
+        item.setSourceCapturedAt(original.getSourceCapturedAt());
+        item.setTierBenefits(List.of());
+        return item;
     }
 
     @Test

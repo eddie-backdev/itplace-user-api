@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -62,6 +63,10 @@ class PartnerPopularityPostgresTest {
                 """);
         new ResourceDatabasePopulator(new ClassPathResource(
                 "db/migration/V20261107_0001__track_daily_map_partner_views.sql")).execute(dataSource);
+        var ktMigration = new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V20261207_0003__deactivate_expired_kt_campaigns.sql"));
+        ktMigration.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+        ktMigration.execute(dataSource);
 
         partnerQuery = query("findBenefitPartners");
         popularityCountsQuery = query("findPopularityCounts");

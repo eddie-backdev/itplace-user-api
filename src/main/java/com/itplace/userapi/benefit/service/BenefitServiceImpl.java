@@ -295,7 +295,8 @@ public class BenefitServiceImpl implements BenefitService {
                     List<TierBenefitInfo> tierBenefits = policyTiers.stream()
                             .map(tb -> new TierBenefitInfo(
                                     policy.getCarrier(), tb.getGrade(), tb.getContext(),
-                                    allGradeContexts.contains(TierBenefitSemantics.offerContext(tb))))
+                                    null, null, allGradeContexts.contains(TierBenefitSemantics.offerContext(tb)),
+                                    tb.getOfferKey()))
                             .toList();
 
                     return BenefitListResponse.builder()
@@ -666,7 +667,8 @@ public class BenefitServiceImpl implements BenefitService {
         return tiers.stream().map(tier -> {
             BenefitContextSplitter.SplitContext split = BenefitContextSplitter.split(tier.getContext());
             return new TierBenefitInfo(policy.getCarrier(), tier.getGrade(), tier.getContext(), split.onlineContext(),
-                    split.offlineContext(), allGradeContexts.contains(TierBenefitSemantics.offerContext(tier)));
+                    split.offlineContext(), allGradeContexts.contains(TierBenefitSemantics.offerContext(tier)),
+                    tier.getOfferKey());
         }).toList();
     }
 
@@ -680,6 +682,7 @@ public class BenefitServiceImpl implements BenefitService {
 
         List<BenefitCarrierPolicy> policies = foundPolicies.stream()
                 .filter(policy -> !Boolean.FALSE.equals(policy.getActive()))
+                .filter(policy -> BenefitPolicySelector.isCurrentlyEligible(policy, java.time.Instant.now()))
                 .sorted(Comparator
                         .comparingInt((BenefitCarrierPolicy policy) -> carrierSortIndex(policy.getCarrier()))
                         .thenComparingInt(policy -> mainCategorySortIndex(policy.getBenefit().getMainCategory()))
@@ -748,12 +751,14 @@ public class BenefitServiceImpl implements BenefitService {
                     splitContext.onlineContext(),
                     splitContext.offlineContext(),
                     allGradeContextsByPolicy.getOrDefault(policy.getBenefitCarrierPolicyId(), Set.of())
-                            .contains(TierBenefitSemantics.offerContext(tierBenefit))
+                            .contains(TierBenefitSemantics.offerContext(tierBenefit)),
+                    tierBenefit.getOfferKey()
             );
             String key = String.join("|",
                     String.valueOf(info.getCarrier()),
                     String.valueOf(info.getGrade()),
-                    String.valueOf(info.getContext())
+                    String.valueOf(info.getContext()),
+                    String.valueOf(info.getOfferKey())
             );
             distinct.putIfAbsent(key, info);
         });

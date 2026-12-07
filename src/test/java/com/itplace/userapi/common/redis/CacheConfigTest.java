@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -24,9 +26,9 @@ class CacheConfigTest {
     void typedBenefitSerializerReadsExistingValuesAndKeepsRollbackCompatibleBytes() {
         var manager = (RedisCacheManager) new CacheConfig().cacheManager(mock(RedisConnectionFactory.class), org.springframework.data.redis.cache.CacheStatisticsCollector.create());
         manager.afterPropertiesSet();
-        var typed = manager.getCacheConfigurations().get("partner-benefits-v3").getValueSerializationPair();
+        var typed = manager.getCacheConfigurations().get("partner-benefits-v5").getValueSerializationPair();
         // 다른 캐시에 유지된 generic serializer가 기존 혜택 캐시 형식이다.
-        var legacy = manager.getCacheConfigurations().get("map-store-clusters").getValueSerializationPair();
+        var legacy = manager.getCacheConfigurations().get("map-store-clusters-v2").getValueSerializationPair();
         var tiers = new java.util.ArrayList<>(java.util.List.of(
                 com.itplace.userapi.map.dto.response.TierBenefitDto.builder().benefitId(7L).context("현장 할인").build()));
         var populated = new java.util.ArrayList<>(java.util.List.of(new com.itplace.userapi.map.dto.BenefitCacheDto(
@@ -50,13 +52,24 @@ class CacheConfigTest {
         CacheManager cacheManager = new CacheConfig().cacheManager(connectionFactory, org.springframework.data.redis.cache.CacheStatisticsCollector.create());
         ((RedisCacheManager) cacheManager).afterPropertiesSet();
 
-        assertThat(cacheManager.getCacheNames()).contains("partner-benefits-v3", "map-store-clusters");
+        assertThat(cacheManager.getCacheNames()).contains("partner-benefits-v5", "map-store-clusters-v2");
         RedisCacheManager redisCacheManager = (RedisCacheManager) cacheManager;
-        assertThat(redisCacheManager.getCacheConfigurations().get("partner-benefits-v3").getTtlFunction()
+        assertThat(redisCacheManager.getCacheConfigurations().get("partner-benefits-v5").getTtlFunction()
                 .getTimeToLive(1L, java.util.List.of())).isEqualTo(Duration.ofDays(7));
-        assertThat(redisCacheManager.getCacheConfigurations().get("map-store-clusters").getTtl())
+        var temporaryEvent = new com.itplace.userapi.map.dto.BenefitCacheDto(
+                8L, "행사 혜택", "행사 혜택", null, null,
+                com.itplace.userapi.benefit.entity.enums.UsageType.OFFLINE, null, java.util.List.of(),
+                Instant.now().plusSeconds(30));
+        Duration eventTtl = redisCacheManager.getCacheConfigurations().get("partner-benefits-v5")
+                .getTtlFunction().getTimeToLive(2L, java.util.List.of(temporaryEvent));
+        assertThat(eventTtl).isPositive().isLessThan(Duration.ofSeconds(30));
+        String json = StandardCharsets.UTF_8.decode(redisCacheManager.getCacheConfigurations().get("partner-benefits-v5")
+                .getValueSerializationPair().write(java.util.List.of(temporaryEvent))).toString();
+        assertThat(json)
+                .doesNotContain("cacheExpiresAt");
+        assertThat(redisCacheManager.getCacheConfigurations().get("map-store-clusters-v2").getTtl())
                 .isEqualTo(Duration.ofMinutes(1));
-        RedisCache cache = (RedisCache) cacheManager.getCache("partner-benefits-v3");
+        RedisCache cache = (RedisCache) cacheManager.getCache("partner-benefits-v5");
         assertThat(cache).isNotNull();
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         meterRegistry.config().meterFilter(new CacheConfig().redisCachePendingCounterFilter());
@@ -67,11 +80,11 @@ class CacheConfigTest {
         assertThat(cache.getStatistics().getGets()).isEqualTo(1);
         assertThat(cache.getStatistics().getMisses()).isEqualTo(1);
         assertThat(meterRegistry.get("cache.gets")
-                .tags("cache", "partner-benefits-v3", "result", "miss")
+                .tags("cache", "partner-benefits-v5", "result", "miss")
                 .functionCounter()
                 .count()).isEqualTo(1);
         assertThat(meterRegistry.find("cache.gets")
-                .tags("cache", "partner-benefits-v3", "result", "pending")
+                .tags("cache", "partner-benefits-v5", "result", "pending")
                 .meter()).isNull();
     }
 }

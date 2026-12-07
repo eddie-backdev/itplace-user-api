@@ -147,6 +147,8 @@ public interface PartnerRepository extends JpaRepository<Partner, Long> {
                   END)
                   AND COALESCE(b.active, true) = true
                   AND COALESCE(bcp.active, true) = true
+                  AND (bcp.kt_event_valid_through IS NULL OR
+                       bcp.kt_event_valid_through >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::DATE)
                   AND (bcp.publicationStatus IS NULL OR bcp.publicationStatus = 'APPROVED')
                 """;
 

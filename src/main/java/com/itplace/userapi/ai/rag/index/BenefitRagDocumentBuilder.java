@@ -63,9 +63,17 @@ public class BenefitRagDocumentBuilder {
                             com.itplace.userapi.benefit.entity.enums.Grade.of(item.code())));
         }
         return policies.stream()
+                .filter(policy -> !isDetailOnlyCampaign(policy))
                 .flatMap(policy -> pendingDocumentsForPolicy(benefit, policy, tierBenefits, labels,
                         allGrades.getOrDefault(policy.getCarrier(), List.of()), categoryLabels, programLabels).stream())
                 .toList();
+    }
+
+    private boolean isDetailOnlyCampaign(BenefitCarrierPolicy policy) {
+        String sourceCategory = policy.getSourceCategory();
+        return policy.getCarrier() == Carrier.SKT && sourceCategory != null
+                && (sourceCategory.equalsIgnoreCase("SKT_VIP_PICK")
+                || sourceCategory.equalsIgnoreCase("SKT_T_DAY"));
     }
 
     private List<PendingBenefitDocument> pendingDocumentsForPolicy(Benefit benefit,

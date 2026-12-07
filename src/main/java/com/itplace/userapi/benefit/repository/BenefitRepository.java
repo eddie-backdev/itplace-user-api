@@ -93,6 +93,8 @@ public interface BenefitRepository extends JpaRepository<Benefit, Long> {
                   AND (:carrierFilterEnabled = false OR bcp.carrier IN (:carriers))
                   AND COALESCE(b.active, true) = true
                   AND COALESCE(bcp.active, true) = true
+                  AND (bcp.kt_event_valid_through IS NULL OR
+                       bcp.kt_event_valid_through >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::DATE)
                 GROUP BY b.benefitId
                 ORDER BY
                   CASE WHEN :sort = 'NAME_ASC' THEN LOWER(b.benefitName) END ASC,
@@ -125,6 +127,8 @@ public interface BenefitRepository extends JpaRepository<Benefit, Long> {
                   AND (:carrierFilterEnabled = false OR bcp.carrier IN (:carriers))
                   AND COALESCE(b.active, true) = true
                   AND COALESCE(bcp.active, true) = true
+                  AND (bcp.kt_event_valid_through IS NULL OR
+                       bcp.kt_event_valid_through >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::DATE)
             """,
             nativeQuery = true
     )

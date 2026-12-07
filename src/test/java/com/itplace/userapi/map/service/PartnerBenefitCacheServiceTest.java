@@ -70,7 +70,7 @@ class PartnerBenefitCacheServiceTest {
     @Test
     void nonRedisCacheKeepsHitsAndLoadsOnlyMisses() {
         List<BenefitCacheDto> cachedBenefits = new ArrayList<>();
-        when(cacheManager.getCache("partner-benefits-v3")).thenReturn(cache);
+        when(cacheManager.getCache("partner-benefits-v5")).thenReturn(cache);
         when(cache.get(1L)).thenReturn(new SimpleValueWrapper(cachedBenefits));
         when(benefitRepository.findAllByPartnerIdsWithPartner(List.of(2L))).thenReturn(List.of());
         var result = cacheService.getBenefitsBatch(List.of(1L, 2L));
@@ -97,6 +97,23 @@ class PartnerBenefitCacheServiceTest {
         assertThat(result).isEmpty();
         assertCacheRoundTrip(result);
         verify(benefitCarrierPolicyRepository, never()).findAllByBenefitIn(org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void mapBenefitCacheExcludesDetailOnlyCampaignPolicies() {
+        Partner partner = Partner.builder().partnerId(3L).partnerName("제휴처").build();
+        Benefit benefit = Benefit.builder().benefitId(30L).partner(partner)
+                .benefitName("월간 VIP PICK").active(true).build();
+        BenefitCarrierPolicy campaign = BenefitCarrierPolicy.builder()
+                .benefitCarrierPolicyId(40L).benefit(benefit).carrier(Carrier.SKT).active(true)
+                .sourceCategory("SKT_VIP_PICK").build();
+        when(benefitRepository.findAllByPartnerIdsWithPartner(List.of(3L))).thenReturn(List.of(benefit));
+        when(benefitCarrierPolicyRepository.findAllByBenefitIn(List.of(benefit))).thenReturn(List.of(campaign));
+
+        var result = cacheService.getBenefits(3L);
+
+        assertThat(result).isEmpty();
+        verify(carrierTierBenefitRepository, never()).findAllByBenefitCarrierPolicyIn(org.mockito.ArgumentMatchers.anyList());
     }
 
     @ParameterizedTest
@@ -149,7 +166,7 @@ class PartnerBenefitCacheServiceTest {
         RedisCacheManager manager = (RedisCacheManager) new CacheConfig()
                 .cacheManager(mock(RedisConnectionFactory.class), org.springframework.data.redis.cache.CacheStatisticsCollector.create());
         manager.afterPropertiesSet();
-        var serializer = manager.getCacheConfigurations().get("partner-benefits-v3").getValueSerializationPair();
+        var serializer = manager.getCacheConfigurations().get("partner-benefits-v5").getValueSerializationPair();
 
         assertThat(serializer.read(serializer.write(benefits)))
                 .usingRecursiveComparison().isEqualTo(benefits);
