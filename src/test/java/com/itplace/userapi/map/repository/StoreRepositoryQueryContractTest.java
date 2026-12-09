@@ -39,12 +39,11 @@ class StoreRepositoryQueryContractTest {
         assertThat(sql)
                 .contains(
                         "WITH summarized_region AS MATERIALIZED",
-                        "FROM map_region_store_summary summary",
-                        "JOIN map_region_anchor region_anchor",
+                        "FROM map_region_store_summary_canonical summary",
                         "summary.aggregation_unit = :administrativeUnitType",
                         "SUM(summary.store_count)",
-                        "region_anchor.longitude BETWEEN :minLng AND :maxLng",
-                        "region_anchor.latitude BETWEEN :minLat AND :maxLat"
+                        "summary.longitude BETWEEN :minLng AND :maxLng",
+                        "summary.latitude BETWEEN :minLat AND :maxLat"
                 )
                 .doesNotContain(
                         "FROM store s",
@@ -69,7 +68,7 @@ class StoreRepositoryQueryContractTest {
         String sql = queryValue("findStoreClustersInView");
 
         assertThat(sql).contains(
-                "FROM map_region_store_summary summary",
+                "FROM map_region_store_summary_canonical summary",
                 "summary.aggregation_unit = :administrativeUnitType",
                 "CAST(SUM(summary.store_count) AS BIGINT)"
         );
@@ -81,9 +80,7 @@ class StoreRepositoryQueryContractTest {
 
         assertThat(sql)
                 .contains(
-                        "JOIN map_region_anchor region_anchor",
-                        "region_anchor.region_type = summary.region_type",
-                        "region_anchor.region_key = summary.region_key",
+                        "FROM map_region_store_summary_canonical summary",
                         "summarized.latitude AS \"latitude\"",
                         "summarized.longitude AS \"longitude\""
                 )
@@ -112,6 +109,28 @@ class StoreRepositoryQueryContractTest {
                 "'STORE_CENTROID'",
                 "ON CONFLICT (region_type, region_key) DO NOTHING"
         );
+    }
+
+    @Test
+    void canonicalRegionSummaryUsesUniqueRawParentsAndWeightedAnchors() throws IOException {
+        String sql;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/db/migration/V20261208_0001__canonicalize_map_region_summary.sql")) {
+            assertThat(input).isNotNull();
+            sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        assertThat(sql).contains(
+                "CREATE MATERIALIZED VIEW map_region_store_summary_canonical",
+                "FROM map_store_cluster_region mapped",
+                "COUNT(DISTINCT parent_town) AS parent_count",
+                "candidate.parent_count = 1",
+                "parsed.city_part = '세종'",
+                "'세종특별자치시'",
+                "SUM(latitude * store_count)",
+                "md5(counts.canonical_key)",
+                "CREATE UNIQUE INDEX uq_map_region_store_summary_canonical_lookup"
+        ).doesNotContain("JOIN parsed sibling", "LIKE parsed.town_part");
     }
 
     @Test

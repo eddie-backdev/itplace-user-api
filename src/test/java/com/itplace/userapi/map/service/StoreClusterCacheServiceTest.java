@@ -41,7 +41,7 @@ class StoreClusterCacheServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(cacheManager.getCache("map-store-clusters-v2")).thenReturn(cache);
+        when(cacheManager.getCache("map-store-clusters-v3")).thenReturn(cache);
         cacheService = new StoreClusterCacheService(cacheManager);
     }
 

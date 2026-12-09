@@ -71,6 +71,10 @@ class MapClusterSnapshotCacheTest {
                     region_name text, category text, store_count bigint
                 );
                 CREATE TABLE map_region_anchor (region_type text, region_key text, latitude float8, longitude float8);
+                CREATE TABLE map_region_store_summary_canonical (
+                    aggregation_unit text, region_type text, region_hash text, region_key text,
+                    region_name text, category text, store_count bigint, latitude float8, longitude float8
+                );
                 """);
         factory = new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
         factory.afterPropertiesSet();
@@ -88,7 +92,7 @@ class MapClusterSnapshotCacheTest {
     @BeforeEach
     void prepare() {
         redis.delete(MapClusterSnapshotCache.KEY);
-        jdbc.execute("TRUNCATE map_region_store_summary, map_region_anchor");
+        jdbc.execute("TRUNCATE map_region_store_summary, map_region_anchor, map_region_store_summary_canonical");
         jdbc.execute("""
                 INSERT INTO map_region_anchor VALUES
                     ('LEGAL_DONG','one',37.5,127.0), ('LEGAL_DONG','two',37.6,127.1),
@@ -103,6 +107,11 @@ class MapClusterSnapshotCacheTest {
                     ('CITY','CITY','d','city','시도','카페',20),
                     ('LEGAL_DONG','LEGAL_DONG','e','negative',NULL,'',0),
                     ('LEGAL_DONG','LEGAL_DONG','f','zero','원점','푸드',1);
+                INSERT INTO map_region_store_summary_canonical
+                SELECT summary.aggregation_unit, summary.region_type, summary.region_hash, summary.region_key,
+                       summary.region_name, summary.category, summary.store_count, anchor.latitude, anchor.longitude
+                FROM map_region_store_summary summary
+                JOIN map_region_anchor anchor USING (region_type, region_key);
                 """);
         clock = new MutableClock();
         properties = new MapClusterSnapshotProperties();
@@ -149,6 +158,7 @@ class MapClusterSnapshotCacheTest {
         assertThat(secondMetrics.get("map.cluster.snapshot.installs").counter().count()).isEqualTo(1);
         assertThat(total(second)).isEqualTo(5);
         jdbc.update("UPDATE map_region_store_summary SET store_count=20 WHERE region_hash='a' AND category='카페'");
+        refreshCanonicalFixture();
         clock.advance(30_001);
         cache.synchronizeSnapshot();
         assertThat(total(cache)).isEqualTo(23);
@@ -194,6 +204,7 @@ class MapClusterSnapshotCacheTest {
         cache.synchronizeSnapshot();
         Object version = redis.opsForHash().get(MapClusterSnapshotCache.KEY, "version");
         jdbc.update("UPDATE map_region_anchor SET latitude=37.55 WHERE region_key='one'");
+        refreshCanonicalFixture();
         clock.advance(30_001);
         cache.synchronizeSnapshot();
         assertThat(redis.opsForHash().get(MapClusterSnapshotCache.KEY, "version")).isNotEqualTo(version);
@@ -339,12 +350,14 @@ class MapClusterSnapshotCacheTest {
             }
             for (int i = 0; i < 10; i++) {
                 jdbc.update("UPDATE map_region_store_summary SET store_count=? WHERE region_hash='a' AND category='카페'", i%2==0 ? 7 : 2);
+                refreshCanonicalFixture();
                 clock.advance(30_001);
                 cache.synchronizeSnapshot();
             }
             for (var reader : readers) reader.get(20, TimeUnit.SECONDS);
         } finally { executor.shutdownNow(); }
         jdbc.execute("TRUNCATE map_region_store_summary");
+        jdbc.execute("TRUNCATE map_region_store_summary_canonical");
         clock.advance(30_001);
         cache.synchronizeSnapshot();
         assertThat(cache.find("LEGAL_DONG",-90,90,-180,180,null,5)).hasValue(List.of());
@@ -366,6 +379,17 @@ class MapClusterSnapshotCacheTest {
         result.put("latitude",row.getLatitude()); result.put("longitude",row.getLongitude());
         result.put("count",row.getCount());
         return result;
+    }
+
+    private static void refreshCanonicalFixture() {
+        jdbc.execute("TRUNCATE map_region_store_summary_canonical");
+        jdbc.execute("""
+                INSERT INTO map_region_store_summary_canonical
+                SELECT summary.aggregation_unit, summary.region_type, summary.region_hash, summary.region_key,
+                       summary.region_name, summary.category, summary.store_count, anchor.latitude, anchor.longitude
+                FROM map_region_store_summary summary
+                JOIN map_region_anchor anchor USING (region_type, region_key)
+                """);
     }
 
     static final class MutableClock extends Clock {

@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service;
 @Service
 @Slf4j
 public class MapClusterSnapshotCache {
-    static final String KEY = "map-cluster-snapshot:v2";
+    static final String KEY = "map-cluster-snapshot:v3";
     private static final TypeReference<Map<String, MapClusterSnapshot.CategoryCount>> COUNTS = new TypeReference<>() {};
     private static final DefaultRedisScript<List> READ = new DefaultRedisScript<>("""
             if redis.call('HSTRLEN', KEYS[1], 'data') > tonumber(ARGV[1]) then
@@ -58,13 +58,11 @@ public class MapClusterSnapshotCache {
     static final String SQL = """
             WITH categories AS (
                 SELECT summary.aggregation_unit, summary.region_type, summary.region_hash, summary.region_key,
-                       anchor.latitude, anchor.longitude, summary.category,
+                       summary.latitude, summary.longitude, summary.category,
                        MIN(summary.region_name) AS name, SUM(summary.store_count)::bigint AS count
-                FROM map_region_store_summary summary
-                JOIN map_region_anchor anchor ON anchor.region_type = summary.region_type
-                                             AND anchor.region_key = summary.region_key
+                FROM map_region_store_summary_canonical summary
                 GROUP BY summary.aggregation_unit, summary.region_type, summary.region_hash, summary.region_key,
-                         anchor.latitude, anchor.longitude, summary.category
+                         summary.latitude, summary.longitude, summary.category
             )
             SELECT aggregation_unit, region_type, region_hash, region_key, latitude, longitude,
                    MIN(name) AS name, SUM(count)::bigint AS total,

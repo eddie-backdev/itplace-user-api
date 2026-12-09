@@ -311,23 +311,20 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
                             summary.region_hash,
                             summary.region_key,
                             MIN(summary.region_name) AS region_name,
-                            region_anchor.latitude,
-                            region_anchor.longitude,
+                            summary.latitude,
+                            summary.longitude,
                             CAST(SUM(summary.store_count) AS BIGINT) AS store_count
-                        FROM map_region_store_summary summary
-                        JOIN map_region_anchor region_anchor
-                          ON region_anchor.region_type = summary.region_type
-                         AND region_anchor.region_key = summary.region_key
+                        FROM map_region_store_summary_canonical summary
                         WHERE summary.aggregation_unit = :administrativeUnitType
                           AND (:category IS NULL OR summary.category = :category)
-                          AND region_anchor.longitude BETWEEN :minLng AND :maxLng
-                          AND region_anchor.latitude BETWEEN :minLat AND :maxLat
+                          AND summary.longitude BETWEEN :minLng AND :maxLng
+                          AND summary.latitude BETWEEN :minLat AND :maxLat
                         GROUP BY
                             summary.region_type,
                             summary.region_hash,
                             summary.region_key,
-                            region_anchor.latitude,
-                            region_anchor.longitude
+                            summary.latitude,
+                            summary.longitude
                     )
                     SELECT
                         CONCAT(

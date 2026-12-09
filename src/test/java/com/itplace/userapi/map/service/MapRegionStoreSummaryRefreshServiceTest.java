@@ -85,6 +85,8 @@ class MapRegionStoreSummaryRefreshServiceTest {
         verify(lockStatement).setLong(1, REFRESH_LOCK_KEY);
         verify(refreshStatement).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY map_region_store_summary");
         verify(refreshStatement).execute("ANALYZE map_region_store_summary");
+        verify(refreshStatement).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY map_region_store_summary_canonical");
+        verify(refreshStatement).execute("ANALYZE map_region_store_summary_canonical");
         verify(refreshStatement).executeUpdate(org.mockito.ArgumentMatchers.contains("last_refreshed_at"));
         verify(unlockStatement).setLong(1, REFRESH_LOCK_KEY);
         verify(unlockStatement).executeQuery();

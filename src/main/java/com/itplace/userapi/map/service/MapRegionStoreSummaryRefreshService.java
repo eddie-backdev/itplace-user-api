@@ -68,6 +68,8 @@ public class MapRegionStoreSummaryRefreshService {
                         statement.setQueryTimeout(queryTimeoutSeconds);
                         statement.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY map_region_store_summary");
                         statement.execute("ANALYZE map_region_store_summary");
+                        statement.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY map_region_store_summary_canonical");
+                        statement.execute("ANALYZE map_region_store_summary_canonical");
                         statement.executeUpdate("""
                                 UPDATE map_region_store_summary_state
                                 SET last_refreshed_at = CURRENT_TIMESTAMP

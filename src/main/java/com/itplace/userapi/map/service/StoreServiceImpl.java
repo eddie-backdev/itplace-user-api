@@ -141,7 +141,7 @@ public class StoreServiceImpl implements StoreService {
             String category,
             int mapLevel
     ) {
-        return "v2:" + minLat + ":" + minLng + ":" + maxLat + ":" + maxLng + ":"
+        return "v3:" + minLat + ":" + minLng + ":" + maxLat + ":" + maxLng + ":"
                 + (category == null ? "ALL" : category) + ":" + mapLevel;
     }
 

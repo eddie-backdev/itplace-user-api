@@ -217,7 +217,7 @@ class FlywayMigrationIntegrationTest {
                 .baselineVersion(MigrationVersion.fromVersion("20260722.0"))
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(36);
 
         try (Connection connection = POSTGRES.createConnection("")) {
             assertThat(columnExists(connection, "store", "active")).isTrue();
@@ -229,6 +229,8 @@ class FlywayMigrationIntegrationTest {
             assertThat(indexExists(connection, "uq_store_kakao_partner_place")).isTrue();
             assertThat(indexExists(connection, "uq_map_region_store_summary_lookup")).isTrue();
             assertThat(materializedViewExists(connection, "map_region_store_summary")).isTrue();
+            assertThat(materializedViewExists(connection, "map_region_store_summary_canonical")).isTrue();
+            assertThat(indexExists(connection, "uq_map_region_store_summary_canonical_lookup")).isTrue();
             assertThat(columnType(connection, "benefitcarrierpolicy", "conditions")).isEqualTo("jsonb");
             assertThat(columnType(connection, "benefitcarrierpolicy", "kt_event_valid_through")).isEqualTo("date");
             assertThat(tableExists(connection, "benefitnormalizationrevision")).isTrue();
@@ -330,7 +332,7 @@ class FlywayMigrationIntegrationTest {
                     WHERE success = true
                     ORDER BY installed_rank DESC
                     LIMIT 1
-                    """)).isEqualTo("20261207.0003");
+                    """)).isEqualTo("20261209.0001");
             verifyArchivedPolicyConstraints(connection);
 
             try (Statement statement = connection.createStatement()) {
