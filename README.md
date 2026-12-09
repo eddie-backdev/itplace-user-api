@@ -139,3 +139,52 @@ src/main/java/com/itplace/userapi/
 - User Front: `itplace-user-front`
 - Admin Front: `itplace-admin-front`
 - Admin API: `itplace-admin-api`
+
+## 격리 부하 실험: PostgreSQL 혜택 사전 구성 vs Redis
+
+이 실험 경로는 기본 OFF이며 viewport batch 미리보기만 대상으로 한다. 원본 benefit/policy/tier를 매 요청마다 조인하는 기존 `store-preview-single-query-enabled`와 별개의 경로다. 새 JAR 하나로 두 모드를 실행한다. 운영·개발 DB 대신 복제한 정적 fixture를 사용한다.
+
+`V20261112_0001__create_partner_benefit_payload.sql`은 `partner_id BIGINT PRIMARY KEY`, `payload TEXT NOT NULL`, `updated_at TIMESTAMPTZ`를 만든다. JSON 내부 검색을 하지 않으므로 JSONB 변환은 하지 않는다. payload는 Redis의 `CacheConfig`에 등록된 `Jackson2JsonRedisSerializer<List<BenefitCacheDto>>`의 바이트 그대로다. 타입 메타데이터가 있는 빈 ArrayList도 저장되므로 빈 혜택은 명시적인 행이며 누락 행과 다르다.
+
+격리 fixture 환경 변수와 기존 공통 실행 인자(프로필 `local,postgres,loadtest`, 전용 PG/Redis 주소, refresh OFF 등)를 설정한 뒤 준비용 프로세스를 실행한다. `JAR`는 이후 두 측정에서 사용할 동일 파일 경로다.
+
+```bash
+java -jar "$JAR" \
+  --app.map.partner-benefit-snapshot-rebuild=true \
+  --app.map.partner-benefit-snapshot-prewarm-redis=true \
+  --logging.level.com.itplace.userapi.map.service.PartnerBenefitSnapshotRebuildRunner=INFO
+```
+
+ApplicationRunner는 전체 partner ID(이 fixture에서는 486개)를 정렬해 Redis 원본 로더 `loadBenefits`로 같은 `List<BenefitCacheDto>`를 구성한다. source 라우팅의 REPEATABLE READ 쓰기 트랜잭션 하나에서 source 읽기, 전체 payload upsert, 사라진 partner 제거 및 전체 행 수 검증을 수행한다. 실패 시 모두 rollback한다. 기존 benefit refresh queue는 읽거나 삭제하지 않는다. 성공 후 로그의 `rows=486 bytes=... sha256=... elapsedMs=...`를 보관한다. SHA-256은 정렬된 각 `partner_id:byte_length:`와 payload 바이트를 연결해 계산한다. `prewarm-redis`는 이 커밋 이후 source DB에서 payload를 읽고 같은 RedisCache에 역직렬화한 값을 넣는다. 기존 TTL 7일을 사용하며 JSON 바이트 형식은 동일하다. 준비 성공 및 prewarm 행 수 확인 후 준비 프로세스를 종료한다.
+
+```sql
+SELECT count(*) AS rows, sum(octet_length(payload)) AS payload_bytes
+FROM partner_benefit_payload;
+-- 486 rows; 혜택이 없는 partner도 삭제하거나 NULL로 만들지 않는다.
+```
+
+측정 프로세스에는 두 준비 flag를 false로 지정한다. 공통 지도 cluster snapshot/MV Redis 및 refresh 설정은 두 모드에서 동일하게 유지한다.
+
+```bash
+# Redis mode (기존 기본 경로)
+java -jar "$JAR" \
+  --app.map.partner-benefit-snapshot-enabled=false \
+  --app.map.partner-benefit-snapshot-rebuild=false \
+  --app.map.partner-benefit-snapshot-prewarm-redis=false \
+  --app.map.store-preview-single-query-enabled=false \
+  --app.map.store-preview-benefit-read-mode=separate \
+  --app.map.partner-benefits-source=cached
+
+# DB-precomputed mode
+java -jar "$JAR" \
+  --app.map.partner-benefit-snapshot-enabled=true \
+  --app.map.partner-benefit-snapshot-rebuild=false \
+  --app.map.partner-benefit-snapshot-prewarm-redis=false \
+  --app.map.store-preview-single-query-enabled=false \
+  --app.map.store-preview-benefit-read-mode=separate \
+  --app.map.partner-benefits-source=cached
+```
+
+Redis mode는 기존 매장 읽기 트랜잭션 종료 후 partner별 MGET과 typed 역직렬화를 수행한다. DB-precomputed mode는 기존 visible/selected store 필터·정렬·LIMIT을 유지하고 DISTINCT partner ID와 payload를 UNION ALL 결과로 한 SQL/한 read-only 트랜잭션에서 가져온다. 매장마다 payload를 반복 반환하지 않는다. JDBC 트랜잭션 종료 후 같은 typed 역직렬화 및 기존 `toPreviewBatch` 응답 조립(혜택 필터·제휴처 공유·매장별 override 포함)을 수행한다. 요청한 partner의 payload 누락/손상은 오류로 드러내며 빈 혜택으로 숨기지 않는다. flag가 OFF면 기존 direct/single-query/cached 경로가 유지된다.
+
+원본이 바뀌어도 자동으로 DB payload를 갱신하지 않는다. 명시적인 rebuild와 필요한 Redis prewarm을 다시 실행해야 한다. integration test는 누락/손상/빈 목록/순서, 동일 serializer, 원자적 rollback 및 source 변경 후 명시 갱신을 검증한다. 이번 100 VU·30분 실험은 fixture가 정적이고 refresh가 OFF라서 운영 최신성 보장을 평가하지 않는다. 7일 TTL로 30분 구간에 만료는 발생하지 않는다.

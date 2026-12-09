@@ -67,6 +67,28 @@ public class StorePreviewSingleQueryRepository {
             ORDER BY row_kind, row_ordinal
             """;
 
+    private static final String SNAPSHOT_SQL = StorePreviewSql.VISIBLE_STORE + """
+            , selected_stores AS MATERIALIZED (
+                SELECT
+            """ + StorePreviewSql.COLUMNS + ", numeric_latitude, numeric_longitude " + StorePreviewSql.FILTER
+            + " ORDER BY " + StorePreviewSql.ORDER + " LIMIT :limit), " + """
+            selected_partner AS MATERIALIZED (SELECT DISTINCT "partnerId" FROM selected_stores)
+            SELECT 0 AS row_kind,
+            """ + "ROW_NUMBER() OVER (ORDER BY " + StorePreviewSql.ORDER + ") AS row_ordinal, "
+            + StorePreviewSql.COLUMNS + """
+                , NULL::bigint AS payload_partner_id, NULL::text AS payload
+            FROM selected_stores
+            UNION ALL
+            SELECT 1, ROW_NUMBER() OVER (ORDER BY sp."partnerId"),
+                   NULL::bigint, NULL::bigint, NULL::text, NULL::text, NULL::text, NULL::text,
+                   NULL::text, NULL::double precision, NULL::double precision,
+                   NULL::text, NULL::text, NULL::text, NULL::text, NULL::boolean,
+                   sp."partnerId", payload.payload
+            FROM selected_partner sp
+            LEFT JOIN partner_benefit_payload payload ON payload.partner_id = sp."partnerId"
+            ORDER BY row_kind, row_ordinal
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public StorePreviewSingleQueryRepository(DataSource dataSource) {
@@ -95,6 +117,32 @@ public class StorePreviewSingleQueryRepository {
             return new RawLookup(stores, benefits);
         });
     }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, timeout = 5)
+    public SnapshotLookup findInViewWithSnapshots(double minLat, double maxLat, double minLng, double maxLng,
+            double centerLat, double centerLng, String category, int limit) {
+        var params = new MapSqlParameterSource()
+                .addValue("minLat", minLat).addValue("maxLat", maxLat)
+                .addValue("minLng", minLng).addValue("maxLng", maxLng)
+                .addValue("centerLat", centerLat).addValue("centerLng", centerLng)
+                .addValue("category", category, Types.VARCHAR).addValue("limit", limit);
+        return jdbc.query(SNAPSHOT_SQL, params, rows -> {
+            List<Object[]> stores = new ArrayList<>();
+            java.util.Map<Long, String> payloads = new java.util.LinkedHashMap<>();
+            while (rows.next()) {
+                if (rows.getInt(1) == 0) {
+                    Object[] store = new Object[14];
+                    for (int i = 0; i < store.length; i++) store[i] = rows.getObject(i + 3);
+                    stores.add(store);
+                } else {
+                    payloads.put(rows.getLong(17), rows.getString(18));
+                }
+            }
+            return new SnapshotLookup(stores, payloads);
+        });
+    }
+
+    public record SnapshotLookup(List<Object[]> stores, java.util.Map<Long, String> payloads) {}
 
     public record RawLookup(List<Object[]> stores, List<PartnerBenefitDirectRow> benefits) {}
 

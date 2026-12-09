@@ -76,7 +76,7 @@ class StoreClusterQueryTransactionTest {
                     when(repository.searchEligibleNearbyStoreIds(127.0, 37.5, null, "GS25"))
                             .thenAnswer(observeQuery);
                     StorePreviewQueryService service = new StorePreviewQueryService(
-                            repository, entityManager, mock(PartnerBenefitCacheService.class), mock(StorePreviewSingleQueryRepository.class));
+                            repository, entityManager, mock(PartnerBenefitCacheService.class), mock(StorePreviewSingleQueryRepository.class), mock(PartnerBenefitSnapshotStore.class));
                     query = () -> transaction.executeWithoutResult(status ->
                             assertThat(service.searchEligibleNearbyStoreIds(127.0, 37.5, null, "GS25")).isEmpty());
                 } else {

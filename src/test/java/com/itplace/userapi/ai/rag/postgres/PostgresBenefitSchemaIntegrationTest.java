@@ -58,7 +58,10 @@ class PostgresBenefitSchemaIntegrationTest {
         jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (10, 1, 'SKT', 'online', true), (20, 1, 'SKT', 'online', true)");
         jdbc.update("INSERT INTO carrierTierBenefit(carrierTierBenefitId,benefitCarrierPolicyId,grade,isAll,context) VALUES (101, 10, 'SKT_VIP', false,'vip'), (102, 10, 'SKT_GOLD', false,'gold'), (103, 10, 'SKT_VIP', false,'vip')");
 
+        // Reproduce the historical common-schema state before the PostgreSQL-specific migration.
+        // Later common migrations must not turn the expected SUCCESS below into OUT_OF_ORDER.
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("20261022.1"))
                 .baselineOnMigrate(true).baselineVersion(MigrationVersion.fromVersion("20261020.0")).load().migrate();
         Flyway postgresFlyway = Flyway.configure().dataSource(dataSource)
                 .locations("classpath:db/migration", "classpath:db/migration-postgresql")

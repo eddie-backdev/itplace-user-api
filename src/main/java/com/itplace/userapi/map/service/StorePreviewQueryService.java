@@ -20,6 +20,7 @@ public class StorePreviewQueryService {
     private final EntityManager entityManager;
     private final PartnerBenefitCacheService partnerBenefitCacheService;
     private final StorePreviewSingleQueryRepository singleQueryRepository;
+    private final PartnerBenefitSnapshotStore snapshotStore;
 
     @Transactional(readOnly = true, timeout = 5)
     public List<Long> searchEligibleNearbyStoreIds(double lng, double lat, String category, String keyword) {
@@ -68,6 +69,15 @@ public class StorePreviewQueryService {
         List<Long> partnerIds = previews.stream().map(StorePreviewProjection::getPartnerId).distinct().toList();
         return new StorePreviewLookup(previews,
                 partnerBenefitCacheService.assembleDirectRows(partnerIds, rows.benefits()));
+    }
+
+    // The repository closes its read transaction before typed JSON decoding and response assembly.
+    public StorePreviewLookup findStorePreviewsInViewWithSnapshots(
+            double minLat, double maxLat, double minLng, double maxLng,
+            double centerLat, double centerLng, String category, int limit) {
+        var rows = singleQueryRepository.findInViewWithSnapshots(
+                minLat, maxLat, minLng, maxLng, centerLat, centerLng, category, limit);
+        return new StorePreviewLookup(mapRows(rows.stores()), snapshotStore.decode(rows.payloads()));
     }
 
     @Transactional(readOnly = true, timeout = 5)

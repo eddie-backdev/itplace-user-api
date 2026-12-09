@@ -15,6 +15,7 @@ import com.itplace.userapi.map.dto.response.TierBenefitDto;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -135,6 +136,12 @@ public class PartnerBenefitCacheService {
         List<Long> uniqueIds = partnerIds.stream().distinct().toList();
         if (uniqueIds.isEmpty()) return Map.of();
         return assembleDirectRows(uniqueIds, directRepository.findRowsByPartnerIds(uniqueIds));
+    }
+
+    /** Reuses the exact Redis source assembler inside the atomic snapshot rebuild. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, List<BenefitCacheDto>> loadSnapshotSource(List<Long> partnerIds) {
+        return loadBenefits(partnerIds);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -432,6 +439,18 @@ public class PartnerBenefitCacheService {
                 benefit.getMainCategory(),
                 normalizedTiers
         );
+    }
+
+    static List<TierBenefitDto> orderedTierBenefits(List<TierBenefitDto> tiers) {
+        Comparator<String> nullableText = Comparator.nullsLast(Comparator.naturalOrder());
+        return tiers.stream().sorted(Comparator.comparing(TierBenefitDto::getCarrier,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(tier -> tier.getGrade() == null ? null : tier.getGrade().getCode(), nullableText)
+                .thenComparing(TierBenefitDto::getBenefitId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(TierBenefitDto::getContext, nullableText)
+                .thenComparing(TierBenefitDto::getOnlineContext, nullableText)
+                .thenComparing(TierBenefitDto::getOfflineContext, nullableText))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private TierBenefitDto toTierBenefitDto(Benefit benefit, BenefitCarrierPolicy policy, CarrierTierBenefit tier) {

@@ -1,6 +1,9 @@
 package com.itplace.userapi.map.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.itplace.userapi.benefit.entity.enums.Grade;
 import com.itplace.userapi.benefit.entity.enums.MainCategory;
@@ -41,6 +44,12 @@ class StorePreviewSingleQueryIntegrationTest {
     private StorePreviewSingleQueryRepository repository;
     private TransactionTemplate transaction;
     private NamedParameterJdbcTemplate named;
+    private PartnerBenefitSnapshotStore snapshots;
+    private com.itplace.userapi.partner.repository.PartnerRepository partners;
+    private PartnerBenefitCacheService benefitSource;
+    private org.springframework.transaction.PlatformTransactionManager transactions;
+    private org.springframework.data.redis.cache.RedisCacheManager cacheManager;
+    private org.springframework.data.redis.connection.RedisStringCommands redisStrings;
 
     @BeforeEach
     void prepare() throws Exception {
@@ -52,13 +61,14 @@ class StorePreviewSingleQueryIntegrationTest {
         counted = new CountingDataSource(pool);
         DataSource source = new LazyConnectionDataSourceProxy(counted);
         repository = new StorePreviewSingleQueryRepository(source);
-        transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
+        transactions = new DataSourceTransactionManager(source);
+        transaction = new TransactionTemplate(transactions);
         transaction.setReadOnly(true);
         transaction.setTimeout(5);
         named = new NamedParameterJdbcTemplate(source);
         JdbcTemplate jdbc = new JdbcTemplate(source);
         jdbc.execute("""
-                DROP TABLE IF EXISTS store, partner, benefit, benefitCarrierPolicy, carrierTierBenefit;
+                DROP TABLE IF EXISTS partner_benefit_payload, store, partner, benefit, benefitCarrierPolicy, carrierTierBenefit;
                 DROP FUNCTION IF EXISTS map_store_partner_matches(text,text,text), map_normalize_name(text);
                 CREATE TABLE partner (partnerId bigint PRIMARY KEY, partnerName text, category text, image text);
                 CREATE TABLE store (storeId bigint PRIMARY KEY, partnerId bigint, storeName text, business text,
@@ -100,6 +110,21 @@ class StorePreviewSingleQueryIntegrationTest {
         try (var input = getClass().getResourceAsStream("/db/migration/V20260911_0002__store_map_read_normalization.sql")) {
             jdbc.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
+        try (var input = getClass().getResourceAsStream("/db/migration/V20261112_0001__create_partner_benefit_payload.sql")) {
+            jdbc.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var redisFactory = mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
+        var redisConnection = mock(org.springframework.data.redis.connection.RedisConnection.class);
+        redisStrings = mock(org.springframework.data.redis.connection.RedisStringCommands.class);
+        when(redisFactory.getConnection()).thenReturn(redisConnection);
+        when(redisConnection.stringCommands()).thenReturn(redisStrings);
+        cacheManager = (org.springframework.data.redis.cache.RedisCacheManager) new com.itplace.userapi.common.redis.CacheConfig()
+                .cacheManager(redisFactory,
+                        org.springframework.data.redis.cache.CacheStatisticsCollector.create());
+        cacheManager.afterPropertiesSet();
+        partners = mock(com.itplace.userapi.partner.repository.PartnerRepository.class);
+        benefitSource = mock(PartnerBenefitCacheService.class);
+        snapshots = new PartnerBenefitSnapshotStore(named, cacheManager, partners, benefitSource);
         counted.reset();
     }
 
@@ -161,6 +186,127 @@ class StorePreviewSingleQueryIntegrationTest {
         assertThat(category.stores()).isEmpty(); // business/name rule still runs before LIMIT
         assertThat(category.benefits()).isEmpty();
         assertSingleReadTransaction();
+    }
+
+    @Test
+    void snapshotFetchIsOneStatementWithDistinctPayloadsAndDecodesAfterConnectionRelease() {
+        var values = snapshotValues();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> snapshots.replace(List.of(1L, 2L, 3L), values));
+        counted.reset();
+        var proxy = transactional(repository);
+        var service = new StorePreviewQueryService(null, null, null, proxy, snapshots);
+        var lookup = service.findStorePreviewsInViewWithSnapshots(37.49, 37.51, 126.99, 127.01, 37.5, 127, null, 3);
+        assertThat(lookup.previews()).extracting(p -> p.getStoreId()).containsExactly(2L, 3L, 1L);
+        assertThat(lookup.benefitsByPartner()).containsOnlyKeys(1L, 2L);
+        assertThat(lookup.benefitsByPartner()).usingRecursiveComparison().isEqualTo(
+                java.util.Map.of(1L, values.get(1L), 2L, values.get(2L)));
+        assertThat(pool.getHikariPoolMXBean().getActiveConnections()).isZero();
+        assertSingleReadTransaction();
+        counted.reset();
+        var raw = transaction.execute(status -> repository.findInViewWithSnapshots(37.49, 37.51, 126.99, 127.01,
+                37.5, 127, null, 3));
+        assertThat(raw.payloads()).hasSize(2); // repeated partner stores never repeat JSON payloads
+        assertSingleReadTransaction();
+    }
+
+    @Test
+    void snapshotMissingAndInvalidRowsFailRatherThanPretendingToHaveEmptyBenefits() {
+        var values = snapshotValues();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> snapshots.replace(List.of(1L, 2L, 3L), values));
+        named.getJdbcTemplate().update("DELETE FROM partner_benefit_payload WHERE partner_id=2");
+        var rows = transaction.execute(status -> repository.findInViewWithSnapshots(37.49, 37.51, 126.99, 127.01,
+                37.5, 127, null, 3));
+        assertThatThrownBy(() -> snapshots.decode(rows.payloads())).hasMessageContaining("missing partner benefit snapshot: 2");
+        assertThatThrownBy(() -> snapshots.decode(java.util.Map.of(1L, "invalid-json")))
+                .hasMessageContaining("invalid partner benefit snapshot: 1");
+        assertThatThrownBy(() -> snapshots.decode(java.util.Map.of(1L, "null")))
+                .hasMessageContaining("invalid partner benefit snapshot: 1");
+    }
+
+    @Test
+    void rebuildIsAtomicUsesRedisSourceIncludesEmptyPartnersAndExplicitlyRefreshesChanges() {
+        var ids = List.of(1L, 2L, 3L);
+        when(partners.findAll()).thenReturn(ids.stream().map(id ->
+                com.itplace.userapi.partner.entity.Partner.builder().partnerId(id).build()).toList());
+        var values = snapshotValues();
+        when(benefitSource.loadSnapshotSource(ids)).thenReturn(values);
+        var store = transactional(snapshots);
+        var first = store.rebuild();
+        assertThat(first.rows()).isEqualTo(3);
+        assertThat(first.bytes()).isPositive();
+        assertThat(first.checksum()).hasSize(64);
+        assertThat(store.rebuild()).isEqualTo(first);
+        String emptyPayload = named.getJdbcTemplate().queryForObject(
+                "SELECT payload FROM partner_benefit_payload WHERE partner_id=2", String.class);
+        assertThat(snapshots.decode(java.util.Map.of(2L, emptyPayload)).get(2L)).isEmpty();
+        var serializer = cacheManager.getCacheConfigurations().get("partner-benefits-v3").getValueSerializationPair();
+        assertThat(java.nio.ByteBuffer.wrap(emptyPayload.getBytes(StandardCharsets.UTF_8)))
+                .isEqualTo(serializer.write(values.get(2L)));
+
+        // A failure after writing partner 1 must not publish a partial new snapshot.
+        var changed = snapshotValues();
+        changed.get(1L).get(0).getTierBenefits().clear();
+        when(benefitSource.loadSnapshotSource(ids)).thenReturn(java.util.Map.of(1L, changed.get(1L)));
+        assertThatThrownBy(store::rebuild).hasMessageContaining("omitted partner 2");
+        assertThat(storePayload(1L)).isEqualTo(serialized(values.get(1L)));
+        when(benefitSource.loadSnapshotSource(ids)).thenReturn(changed);
+        assertThat(store.rebuild().checksum()).isNotEqualTo(first.checksum());
+        assertThat(storePayload(1L)).isEqualTo(serialized(changed.get(1L)));
+    }
+
+    @Test
+    void prewarmWritesIdenticalCommittedPayloadsWithExistingKeysAndSevenDayTtlAndRejectsMissingRows() {
+        var ids = List.of(1L, 2L, 3L);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> snapshots.replace(ids, snapshotValues()));
+        assertThat(transactional(snapshots).prewarmRedis()).isEqualTo(3);
+        var keys = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        var payloads = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        var expirations = org.mockito.ArgumentCaptor.forClass(org.springframework.data.redis.core.types.Expiration.class);
+        org.mockito.Mockito.verify(redisStrings, org.mockito.Mockito.times(3)).set(keys.capture(), payloads.capture(),
+                expirations.capture(), org.mockito.ArgumentMatchers.any());
+        for (int index = 0; index < ids.size(); index++) {
+            assertThat(new String(keys.getAllValues().get(index), StandardCharsets.UTF_8))
+                    .isEqualTo("partner-benefits-v3::" + ids.get(index));
+            assertThat(new String(payloads.getAllValues().get(index), StandardCharsets.UTF_8))
+                    .isEqualTo(storePayload(ids.get(index)));
+            assertThat(expirations.getAllValues().get(index).getExpirationTimeInMilliseconds())
+                    .isEqualTo(java.time.Duration.ofDays(7).toMillis());
+        }
+        named.getJdbcTemplate().update("DELETE FROM partner_benefit_payload WHERE partner_id=2");
+        org.mockito.Mockito.clearInvocations(redisStrings);
+        assertThatThrownBy(() -> transactional(snapshots).prewarmRedis()).hasMessageContaining("missing partner benefit snapshot: 2");
+        org.mockito.Mockito.verifyNoInteractions(redisStrings);
+    }
+
+    private java.util.Map<Long, List<com.itplace.userapi.map.dto.BenefitCacheDto>> snapshotValues() {
+        var tiers = new java.util.ArrayList<>(List.of(
+                com.itplace.userapi.map.dto.response.TierBenefitDto.builder().benefitId(10L)
+                        .carrier(com.itplace.userapi.benefit.entity.enums.Carrier.LGU).grade(Grade.VIP).context("first").build(),
+                com.itplace.userapi.map.dto.response.TierBenefitDto.builder().benefitId(10L)
+                        .carrier(com.itplace.userapi.benefit.entity.enums.Carrier.SKT).grade(Grade.BASIC).context("second").build()));
+        return java.util.Map.of(1L, new java.util.ArrayList<>(List.of(new com.itplace.userapi.map.dto.BenefitCacheDto(
+                10L, "혜택", UsageType.OFFLINE, MainCategory.BASIC_BENEFIT, tiers))),
+                2L, new java.util.ArrayList<>(), 3L, new java.util.ArrayList<>());
+    }
+
+    private String storePayload(long id) {
+        return named.getJdbcTemplate().queryForObject("SELECT payload FROM partner_benefit_payload WHERE partner_id=?", String.class, id);
+    }
+
+    private String serialized(Object value) {
+        var buffer = cacheManager.getCacheConfigurations().get("partner-benefits-v3").getValueSerializationPair().write(value);
+        byte[] bytes = new byte[buffer.remaining()];
+        buffer.get(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T transactional(T target) {
+        var factory = new org.springframework.aop.framework.ProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(transactions,
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        return (T) factory.getProxy();
     }
 
     private com.itplace.userapi.benefit.repository.PartnerBenefitDirectRow benefit(

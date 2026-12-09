@@ -212,9 +212,12 @@ class FlywayMigrationIntegrationTest {
                 .baselineVersion(MigrationVersion.fromVersion("20260722.0"))
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(28);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(29);
 
         try (Connection connection = POSTGRES.createConnection("")) {
+            assertThat(columnExists(connection, "partner_benefit_payload", "partner_id")).isTrue();
+            assertThat(columnExists(connection, "partner_benefit_payload", "payload")).isTrue();
+            assertThat(columnExists(connection, "partner_benefit_payload", "updated_at")).isTrue();
             assertThat(columnExists(connection, "store", "active")).isTrue();
             assertThat(columnExists(connection, "store", "mapnormalizedname")).isTrue();
             assertThat(columnExists(connection, "store", "mapnormalizedbusiness")).isTrue();
@@ -319,7 +322,7 @@ class FlywayMigrationIntegrationTest {
                     WHERE success = true
                     ORDER BY installed_rank DESC
                     LIMIT 1
-                    """)).isEqualTo("20261022.0001");
+                    """)).isEqualTo("20261112.0001");
             verifyArchivedPolicyConstraints(connection);
 
             try (Statement statement = connection.createStatement()) {

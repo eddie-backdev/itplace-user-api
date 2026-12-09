@@ -146,7 +146,7 @@ class StoreServiceImplTest {
 
         assertThat(result).extracting(response -> response.getStore().getStoreId()).containsExactly(1L, 2L, 3L);
         assertThat(result.get(0).getTierBenefit()).extracting(TierBenefitDto::getCarrier)
-                .containsExactly(Carrier.LGU, null, Carrier.SKT);
+                .containsExactly(Carrier.SKT, Carrier.LGU, null);
         assertThat(result.get(2).getTierBenefit()).isEmpty();
     }
 
@@ -609,6 +609,31 @@ class StoreServiceImplTest {
         assertThat(result.getPartners()).singleElement().satisfies(partner ->
                 assertThat(partner.getPartnerId()).isEqualTo(10L));
         verify(storePreviewQueryService).findStorePreviewsInViewSingleQuery(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);
+        verify(storePreviewQueryService, never()).findStorePreviewsInView(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);
+        verify(partnerBenefitCacheService, never()).getBenefitsBatch(anyList());
+    }
+
+    @Test
+    void snapshotViewportOptInUsesPreparedBenefitsWithoutSeparateLoader() {
+        ReflectionTestUtils.setField(storeService, "partnerBenefitSnapshotEnabled", true);
+        StorePreviewProjection preview = preview(
+                1L, 10L, "GS25 매장", "GS25", "생활/편의", null,
+                37.501, 127.001, null, null, null, null, true);
+        var lookup = new StorePreviewQueryService.StorePreviewLookup(
+                List.of(preview), Map.of(10L, List.of(new BenefitCacheDto(100L, "혜택", List.of()))));
+        when(storePreviewQueryService.findStorePreviewsInViewWithSnapshots(
+                37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300)).thenReturn(lookup);
+
+        MapStorePreviewBatchResponse result = storeService.findStoresInViewPreviewBatch(
+                37.49, 126.99, 37.52, 127.02, null, 300);
+
+        assertThat(result.getStores()).extracting(MapStorePreviewBatchResponse.StorePreview::getStoreId)
+                .containsExactly(1L);
+        assertThat(result.getPartners()).singleElement().satisfies(partner ->
+                assertThat(partner.getPartnerId()).isEqualTo(10L));
+        verify(storePreviewQueryService).findStorePreviewsInViewWithSnapshots(
                 37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);
         verify(storePreviewQueryService, never()).findStorePreviewsInView(
                 37.49, 37.52, 126.99, 127.02, 37.505, 127.005, null, 300);

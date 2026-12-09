@@ -94,7 +94,7 @@ class StorePreviewJoinedReadTransactionTest {
         benefitTarget = spy(new PartnerBenefitCacheService(legacyBenefits, legacyPolicies, legacyTiers,
                 cacheManager, redis, statistics, transactions, direct));
         benefits = transactionalProxy(benefitTarget, transactions);
-        service = transactionalProxy(new StorePreviewQueryService(stores, entityManager, benefits, mock(StorePreviewSingleQueryRepository.class)), transactions);
+        service = transactionalProxy(new StorePreviewQueryService(stores, entityManager, benefits, mock(StorePreviewSingleQueryRepository.class), mock(PartnerBenefitSnapshotStore.class)), transactions);
         dataSource.reset();
     }
 

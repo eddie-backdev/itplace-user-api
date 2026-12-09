@@ -100,8 +100,8 @@ class PartnerBenefitCacheServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void singleAndBatchLoadingKeepOnlyActivePoliciesAndSerializableTiers(boolean batch) {
+    @ValueSource(strings = {"single", "batch", "snapshot"})
+    void singleAndBatchLoadingKeepOnlyActivePoliciesAndSerializableTiers(String mode) {
         Partner partner = Partner.builder().partnerId(3L).build();
         Benefit benefit = Benefit.builder().benefitId(30L).partner(partner)
                 .benefitName("할인 혜택").active(true).build();
@@ -113,6 +113,7 @@ class PartnerBenefitCacheServiceTest {
                 .usageType(UsageType.ONLINE).active(false).build();
         CarrierTierBenefit tier = CarrierTierBenefit.builder()
                 .benefitCarrierPolicy(activePolicy).grade(Grade.KT_VIP).context("10% 할인").build();
+        boolean batch = !mode.equals("single");
         List<Long> partnerIds = batch ? List.of(3L, 4L) : List.of(3L);
         when(benefitRepository.findAllByPartnerIdsWithPartner(partnerIds)).thenReturn(List.of(benefit));
         when(benefitCarrierPolicyRepository.findAllByBenefitIn(List.of(benefit)))
@@ -122,7 +123,8 @@ class PartnerBenefitCacheServiceTest {
 
         List<BenefitCacheDto> result;
         if (batch) {
-            var byPartner = cacheService.getBenefitsBatch(List.of(3L, 4L, 3L));
+            var byPartner = mode.equals("snapshot") ? cacheService.loadSnapshotSource(partnerIds)
+                    : cacheService.getBenefitsBatch(List.of(3L, 4L, 3L));
             result = byPartner.get(3L);
             assertThat(byPartner.get(4L)).isEmpty();
             assertCacheRoundTrip(byPartner.get(4L));

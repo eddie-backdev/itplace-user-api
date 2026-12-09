@@ -61,6 +61,8 @@ public class StoreServiceImpl implements StoreService {
     private String storePreviewBenefitReadMode = "separate";
     @Value("${app.map.store-preview-single-query-enabled:false}")
     private boolean storePreviewSingleQueryEnabled;
+    @Value("${app.map.partner-benefit-snapshot-enabled:false}")
+    private boolean partnerBenefitSnapshotEnabled;
 
     @Value("${app.search.provider:elasticsearch}")
     public void setSearchProvider(String provider) {
@@ -281,6 +283,12 @@ public class StoreServiceImpl implements StoreService {
         double centerLat = (normalizedMinLat + normalizedMaxLat) / 2;
         double centerLng = (normalizedMinLng + normalizedMaxLng) / 2;
 
+        if (partnerBenefitSnapshotEnabled) {
+            var lookup = storePreviewQueryService.findStorePreviewsInViewWithSnapshots(
+                    normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
+                    centerLat, centerLng, normalizeCategory(category), normalizeMapInViewPreviewLimit(limit));
+            return toPreviewBatch(lookup.previews(), lookup.benefitsByPartner());
+        }
         if (storePreviewSingleQueryEnabled) {
             StorePreviewQueryService.StorePreviewLookup lookup = storePreviewQueryService.findStorePreviewsInViewSingleQuery(
                     normalizedMinLat, normalizedMaxLat, normalizedMinLng, normalizedMaxLng,
@@ -1243,9 +1251,10 @@ public class StoreServiceImpl implements StoreService {
 
 
     private List<TierBenefitDto> toDistinctTierBenefits(List<BenefitCacheDto> benefits) {
-        Map<String, TierBenefitDto> distinct = benefits.stream()
+        Map<String, TierBenefitDto> distinct = PartnerBenefitCacheService.orderedTierBenefits(benefits.stream()
                 .flatMap(benefit -> benefit.getTierBenefits().stream()
                         .map(tier -> withBenefitId(tier, benefit.getBenefitId())))
+                .toList()).stream()
                 .collect(Collectors.toMap(
                         tier -> String.join("|",
                                 String.valueOf(tier.getCarrier()),
