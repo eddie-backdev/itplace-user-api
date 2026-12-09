@@ -18,6 +18,7 @@ import com.itplace.userapi.benefit.repository.CarrierTierBenefitRepository;
 import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRepository;
 import com.itplace.userapi.benefit.repository.PartnerBenefitDirectRow;
 import com.itplace.userapi.map.dto.BenefitCacheDto;
+import com.itplace.userapi.map.dto.response.TierBenefitDto;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,22 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 class PartnerBenefitDirectModeTest {
+    @Test
+    void queryModesUseSameTierOrderAndFirstVisibleContextWithoutMutatingCachedList() {
+        TierBenefitDto skt = tier(Carrier.SKT, Grade.VIP, "SKT 첫 혜택");
+        TierBenefitDto kt = tier(Carrier.KT, Grade.VIP, "KT 다음 혜택");
+        List<TierBenefitDto> cached = new java.util.ArrayList<>(List.of(skt, kt));
+        List<TierBenefitDto> singleQuery = List.of(kt, skt);
+
+        List<TierBenefitDto> cachedResponse = PartnerBenefitCacheService.orderedTierBenefits(cached);
+        List<TierBenefitDto> singleQueryResponse = PartnerBenefitCacheService.orderedTierBenefits(singleQuery);
+
+        assertThat(cachedResponse).usingRecursiveComparison().isEqualTo(singleQueryResponse);
+        assertThat(firstVisibleContext(cachedResponse)).isEqualTo(firstVisibleContext(singleQueryResponse))
+                .isEqualTo("SKT 첫 혜택");
+        assertThat(cached).containsExactly(skt, kt);
+    }
+
     @Test
     void oneQueryKeepsEmptyBenefitsAndAppliesActiveAndTierRules() {
         var rows = List.of(
@@ -140,5 +157,14 @@ class PartnerBenefitDirectModeTest {
         when(row.getGrade()).thenReturn(grade);
         when(row.getContext()).thenReturn(context);
         return row;
+    }
+
+    private static TierBenefitDto tier(Carrier carrier, Grade grade, String context) {
+        return TierBenefitDto.builder().benefitId(10L).carrier(carrier).grade(grade).context(context).build();
+    }
+
+    private static String firstVisibleContext(List<TierBenefitDto> tiers) {
+        return tiers.stream().map(TierBenefitDto::getContext).filter(context -> context != null && !context.isBlank())
+                .findFirst().orElse("사용 가능한 혜택을 확인해 보세요.");
     }
 }

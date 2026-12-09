@@ -95,8 +95,8 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         }
 
         List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items = request.getBenefits();
-        Map<String, Partner> partnerByName = upsertPartners(items);
         Map<String, BenefitCarrierPolicy> policyBySourceKey = findPoliciesBySourceKey(request.getCarrier(), items);
+        Map<String, Partner> partnerByName = upsertPartners(items, request.getCarrier(), policyBySourceKey);
         Set<String> preserveHeldSourceKeys = new LinkedHashSet<>();
         Set<String> preserveArchivedSourceKeys = new LinkedHashSet<>();
         for (BenefitSnapshotImportRequest.BenefitSnapshotItem item : items) {
@@ -262,7 +262,9 @@ public class BenefitImportServiceImpl implements BenefitImportService {
             if (item.getMainCategory() == null || !referenceDataService.isActiveProgram(item.getMainCategory().getCode())) {
                 throw new com.itplace.userapi.benefit.exception.InvalidEnumException(BenefitCode.MAIN_CATEGORY_NOT_FOUND);
             }
-            if (StringUtils.hasText(item.getPartnerCategory()) && !referenceDataService.isActiveCategory(item.getPartnerCategory().trim())) {
+            if (StringUtils.hasText(item.getPartnerCategory())
+                    && !referenceDataService.isActiveCategory(item.getPartnerCategory().trim())
+                    && referenceDataService.resolveCategoryAlias(request.getCarrier(), item.getPartnerCategory()) == null) {
                 throw new com.itplace.userapi.benefit.exception.InvalidEnumException(BenefitCode.MAIN_CATEGORY_NOT_FOUND);
             }
             for (var tier : item.getTierBenefits()) {
@@ -279,7 +281,11 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         return MessageDigest.isEqual(expectedBytes, actualBytes);
     }
 
-    private Map<String, Partner> upsertPartners(List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items) {
+    private Map<String, Partner> upsertPartners(
+            List<BenefitSnapshotImportRequest.BenefitSnapshotItem> items,
+            Carrier carrier,
+            Map<String, BenefitCarrierPolicy> policyBySourceKey
+    ) {
         List<String> partnerNames = items.stream()
                 .flatMap(item -> partnerLookupNames(item).stream())
                 .distinct()
@@ -305,12 +311,41 @@ public class BenefitImportServiceImpl implements BenefitImportService {
                     partner.getImage(),
                     item.getPartnerImage()
             ));
-            partner.setCategory(item.getPartnerCategory());
+            BenefitCarrierPolicy existingPolicy = policyBySourceKey.get(item.getSourceKey());
+            String retainedSourceCategory = existingPolicy == null ? null : existingPolicy.getSourceCategory();
+            String resolvedCategory = resolvePartnerCategory(carrier, item, retainedSourceCategory);
+            if (resolvedCategory != null) partner.setCategory(resolvedCategory);
             upsertTargets.put(item.getPartnerName(), partner);
         }
 
         return partnerRepository.saveAll(new ArrayList<>(upsertTargets.values())).stream()
                 .collect(Collectors.toMap(Partner::getPartnerName, Function.identity(), (first, ignored) -> first));
+    }
+
+    private String resolvePartnerCategory(
+            Carrier carrier,
+            BenefitSnapshotImportRequest.BenefitSnapshotItem item,
+            String retainedSourceCategory
+    ) {
+        String explicitPartnerCategory = StringUtils.hasText(item.getPartnerCategory())
+                ? item.getPartnerCategory().trim()
+                : null;
+        if (explicitPartnerCategory != null && referenceDataService.isActiveCategory(explicitPartnerCategory)) {
+            return explicitPartnerCategory;
+        }
+        String partnerCategory = resolveCategory(carrier, item.getPartnerCategory());
+        String sourceCategory = resolveCategory(carrier,
+                StringUtils.hasText(item.getSourceCategory()) ? item.getSourceCategory() : retainedSourceCategory);
+        if (partnerCategory != null && sourceCategory != null && !partnerCategory.equals(sourceCategory)) return null;
+        return partnerCategory != null ? partnerCategory : sourceCategory;
+    }
+
+    private String resolveCategory(Carrier carrier, String label) {
+        if (!StringUtils.hasText(label)) return null;
+        String normalized = label.trim();
+        return referenceDataService.isActiveCategory(normalized)
+                ? normalized
+                : referenceDataService.resolveCategoryAlias(carrier, normalized);
     }
 
     private List<String> partnerLookupNames(BenefitSnapshotImportRequest.BenefitSnapshotItem item) {
@@ -424,7 +459,7 @@ public class BenefitImportServiceImpl implements BenefitImportService {
         }
         target.setSourceKey(item.getSourceKey());
         target.setSourceUrl(item.getSourceUrl());
-        target.setSourceCategory(item.getSourceCategory());
+        if (StringUtils.hasText(item.getSourceCategory())) target.setSourceCategory(item.getSourceCategory());
         target.setLastCrawledAt(crawledAt);
         if (hasValidSourceEvidence(item, carrier)) {
             target.setSourceEvidenceId(item.getSourceEvidenceId());

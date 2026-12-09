@@ -1,3 +1,5 @@
+> 상태 메모 (2026-11-04): 이 문서는 Phase 1의 ES-only 설계 기준을 기록한 계약입니다. 현재 코드에는 PostgreSQL/pgvector 검색 경로도 있으나, 실제 배포 프로필·인덱스 상태는 이 문서에서 보장하지 않습니다. 현행 설정 범위는 [개발 문서 인덱스](README.md)를 참고하세요.
+
 # Recommendation Event and Rank-Trace Contract
 
 This contract is the Phase 1 ES-only foundation for AI recommendation quality work. It defines the durable event and rank-trace shape used by the question recommendation and personalized recommendation lanes before any pgvector production cutover.

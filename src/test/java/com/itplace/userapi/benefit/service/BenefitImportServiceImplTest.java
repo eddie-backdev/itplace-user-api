@@ -738,6 +738,86 @@ class BenefitImportServiceImplTest {
                 .isEqualTo(BenefitCode.BENEFIT_IMPORT_UNAUTHORIZED);
     }
 
+    @Test
+    void nullCategoryImportPreservesExistingPartnerCategory() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").category("푸드").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        BenefitSnapshotImportRequest request = request();
+        request.getBenefits().get(0).setPartnerCategory(null);
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(partner.getCategory()).isEqualTo("푸드");
+    }
+
+    @Test
+    void sourceCategoryAliasRestoresPartnerCategory() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        when(referenceDataService.isActiveCategory("카페")).thenReturn(false);
+        when(referenceDataService.resolveCategoryAlias(Carrier.SKT, "카페")).thenReturn("푸드");
+        BenefitSnapshotImportRequest request = request();
+        request.getBenefits().get(0).setPartnerCategory(null);
+        request.getBenefits().get(0).setSourceCategory("카페");
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(partner.getCategory()).isEqualTo("푸드");
+    }
+
+    @Test
+    void missingSourceCategoryPreservesAndReusesExistingPolicyCategory() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").build();
+        Benefit benefit = Benefit.builder().benefitId(11L).partner(partner).canonicalKey("7:할인혜택")
+                .mainCategory(MainCategory.BASIC_BENEFIT).benefitName("할인 혜택").active(true).build();
+        BenefitCarrierPolicy policy = BenefitCarrierPolicy.builder().benefitCarrierPolicyId(31L)
+                .benefit(benefit).carrier(Carrier.SKT).sourceKey("skt-benefit-1").sourceCategory("카페").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        when(benefitCarrierPolicyRepository.findAllByCarrierAndSourceKeyInWithBenefit(
+                Carrier.SKT, List.of("skt-benefit-1"))).thenReturn(List.of(policy));
+        when(referenceDataService.isActiveCategory("카페")).thenReturn(false);
+        when(referenceDataService.resolveCategoryAlias(Carrier.SKT, "카페")).thenReturn("푸드");
+        BenefitSnapshotImportRequest request = request();
+        request.getBenefits().get(0).setPartnerCategory(null);
+        request.getBenefits().get(0).setSourceCategory(null);
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(partner.getCategory()).isEqualTo("푸드");
+        assertThat(policy.getSourceCategory()).isEqualTo("카페");
+    }
+
+    @Test
+    void conflictingCategoryLabelsDoNotOverwriteExistingCategory() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").category("푸드").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        when(referenceDataService.isActiveCategory("문화/여가")).thenReturn(true);
+        when(referenceDataService.isActiveCategory("카페")).thenReturn(false);
+        when(referenceDataService.resolveCategoryAlias(Carrier.SKT, "카페")).thenReturn("푸드");
+        BenefitSnapshotImportRequest request = request();
+        request.getBenefits().get(0).setPartnerCategory("카페");
+        request.getBenefits().get(0).setSourceCategory("문화/여가");
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(partner.getCategory()).isEqualTo("푸드");
+    }
+
+    @Test
+    void explicitCanonicalPartnerCategoryTakesPrecedenceOverConflictingSourceAlias() {
+        Partner partner = Partner.builder().partnerId(7L).partnerName("제휴사").build();
+        when(partnerRepository.findAllByPartnerNameIn(List.of("제휴사"))).thenReturn(List.of(partner));
+        when(referenceDataService.isActiveCategory("뷰티/건강")).thenReturn(true);
+        BenefitSnapshotImportRequest request = request();
+        request.getBenefits().get(0).setPartnerCategory("뷰티/건강");
+        request.getBenefits().get(0).setSourceCategory("쇼핑");
+
+        service.importSnapshot(request, "internal-key");
+
+        assertThat(partner.getCategory()).isEqualTo("뷰티/건강");
+        verify(referenceDataService, never()).resolveCategoryAlias(Carrier.SKT, "쇼핑");
+    }
+
 
     @Test
     void importRequestAcceptsAdminSnapshotFieldAliases() throws Exception {

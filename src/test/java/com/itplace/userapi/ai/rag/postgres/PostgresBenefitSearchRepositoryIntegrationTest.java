@@ -29,8 +29,9 @@ class PostgresBenefitSearchRepositoryIntegrationTest {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE EXTENSION IF NOT EXISTS vector");
-        jdbc.execute("DROP TABLE IF EXISTS benefit_search_document, membership_grade_match, membership_grade, carrierTierBenefit, benefitCarrierPolicy, benefit CASCADE");
-        jdbc.execute("CREATE TABLE benefit(benefitId bigint PRIMARY KEY, active boolean)");
+        jdbc.execute("DROP TABLE IF EXISTS benefit_search_document, membership_grade_match, membership_grade, carrierTierBenefit, benefitCarrierPolicy, benefit, partner CASCADE");
+        jdbc.execute("CREATE TABLE partner(partnerId bigint PRIMARY KEY, category text)");
+        jdbc.execute("CREATE TABLE benefit(benefitId bigint PRIMARY KEY, active boolean, partnerId bigint)");
         jdbc.execute("CREATE TABLE benefitCarrierPolicy(benefitCarrierPolicyId bigint PRIMARY KEY, benefitId bigint, carrier text, active boolean)");
         jdbc.execute("CREATE TABLE carrierTierBenefit(carrierTierBenefitId bigint PRIMARY KEY, benefitCarrierPolicyId bigint, grade text, isAll boolean, context text)");
         jdbc.execute("CREATE TABLE membership_grade(code text PRIMARY KEY, carrier_code text NOT NULL, active boolean NOT NULL DEFAULT true, all_grade_member boolean NOT NULL DEFAULT true, UNIQUE(carrier_code, code))");
@@ -42,7 +43,7 @@ class PostgresBenefitSearchRepositoryIntegrationTest {
                   carriertierbenefitid bigint, carrier text, grade text, is_all_grade boolean, usage_type text,
                   active boolean, searchable_text text, metadata jsonb, embedding vector(1536), embedding_model text, embedding_dimensions smallint, embedding_version text)
                 """);
-        jdbc.update("INSERT INTO benefit VALUES (1, true), (2, true), (3, false), (4,true)");
+        jdbc.update("INSERT INTO benefit(benefitId, active) VALUES (1, true), (2, true), (3, false), (4,true)");
         jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (11,1,'SKT',true),(22,2,'SKT',true),(33,3,'SKT',true),(44,4,'SKT',true)");
         jdbc.update("INSERT INTO carrierTierBenefit(carrierTierBenefitId,benefitCarrierPolicyId,grade,isAll,context) VALUES (111,11,'VIP',false,'one'),(222,22,'GOLD',true,'all'),(333,33,'VIP',false,'one')");
         String vector = vector(1f);
@@ -90,7 +91,7 @@ class PostgresBenefitSearchRepositoryIntegrationTest {
 
     @Test
     void gradeScopedSourceOfferDocumentIsSearchableWithoutInventedTierId() {
-        jdbc.update("INSERT INTO benefit VALUES (20, true)");
+        jdbc.update("INSERT INTO benefit(benefitId, active) VALUES (20, true)");
         jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (220,20,'SKT',true)");
         String documentId = "benefit:20:policy:220:offer:vip-source:grade:VIP";
         jdbc.update("""
@@ -183,9 +184,34 @@ class PostgresBenefitSearchRepositoryIntegrationTest {
         });
     }
 
+    @Test
+    void categoryFilterUsesCurrentPartnerCategoryForLexicalAndVectorSearch() {
+        jdbc.update("INSERT INTO partner VALUES (900, '문화/여가')");
+        jdbc.update("INSERT INTO benefit(benefitId, active, partnerId) VALUES (900, true, 900)");
+        jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (950,900,'SKT',true)");
+        String vector = vector(1f);
+        jdbc.update("""
+                INSERT INTO benefit_search_document VALUES ('benefit:900:policy:950:tier:policy',900,950,null,'SKT',null,false,'both',true,
+                  'FLO 혜택', '{\"partnerName\":\"FLO\",\"category\":\"푸드\",\"benefitName\":\"FLO 혜택\"}',
+                  ?::vector,'text-embedding-3-small',1536,'benefit-carrier-grade-rag-v3')
+                """, vector);
+
+        var currentCategory = repository.searchList("FLO", null, null, "문화/여가", null, List.of(Carrier.SKT), 10);
+        var staleCategory = repository.searchList("FLO", null, null, "푸드", null, List.of(Carrier.SKT), 10);
+        assertThat(currentCategory).extracting(BenefitSearchHit::benefitId).containsExactly(900L);
+        assertThat(staleCategory).isEmpty();
+
+        var vectorOnlyCurrentCategory = repository.searchList("no lexical match", Collections.nCopies(1536, 1f),
+                null, "문화/여가", null, List.of(Carrier.SKT), 10);
+        var vectorOnlyStaleCategory = repository.searchList("no lexical match", Collections.nCopies(1536, 1f),
+                null, "푸드", null, List.of(Carrier.SKT), 10);
+        assertThat(vectorOnlyCurrentCategory).extracting(BenefitSearchHit::benefitId).containsExactly(900L);
+        assertThat(vectorOnlyStaleCategory).isEmpty();
+    }
+
     private void addPolicyDocument(long benefitId, String searchableText, String metadata) {
         long policyId = benefitId + 50;
-        jdbc.update("INSERT INTO benefit VALUES (?, true)", benefitId);
+        jdbc.update("INSERT INTO benefit(benefitId, active) VALUES (?, true)", benefitId);
         jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (?, ?, 'SKT', true)", policyId, benefitId);
         jdbc.update("""
                 INSERT INTO benefit_search_document VALUES (?, ?, ?, null, 'SKT', null, false, 'both', true, ?, ?::jsonb,
@@ -196,7 +222,7 @@ class PostgresBenefitSearchRepositoryIntegrationTest {
     private void addTierPolicyDocument(long benefitId, String partnerName, String businessType) {
         long policyId = benefitId + 50;
         long tierId = benefitId + 100;
-        jdbc.update("INSERT INTO benefit VALUES (?, true)", benefitId);
+        jdbc.update("INSERT INTO benefit(benefitId, active) VALUES (?, true)", benefitId);
         jdbc.update("INSERT INTO benefitCarrierPolicy VALUES (?, ?, 'SKT', true)", policyId, benefitId);
         jdbc.update("INSERT INTO carrierTierBenefit VALUES (?, ?, 'VIP', false, '등급 혜택')", tierId, policyId);
         jdbc.update("""

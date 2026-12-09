@@ -15,6 +15,7 @@ import com.itplace.userapi.map.dto.response.TierBenefitDto;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -432,6 +433,24 @@ public class PartnerBenefitCacheService {
                 benefit.getMainCategory(),
                 normalizedTiers
         );
+    }
+
+    /**
+     * Both query modes expose the same stable display order. Carrier order follows the core Carrier enum;
+     * grade codes and text fields break ties because Grade is an open string catalog, not an enum.
+     * A fresh list avoids mutating lists already held by the shared Redis cache.
+     */
+    static List<TierBenefitDto> orderedTierBenefits(List<TierBenefitDto> tiers) {
+        Comparator<String> nullableText = Comparator.nullsLast(Comparator.naturalOrder());
+        return tiers.stream()
+                .sorted(Comparator.comparing(TierBenefitDto::getCarrier,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(tier -> tier.getGrade() == null ? null : tier.getGrade().getCode(), nullableText)
+                        .thenComparing(tier -> tier.getBenefitId(), Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(TierBenefitDto::getContext, nullableText)
+                        .thenComparing(TierBenefitDto::getOnlineContext, nullableText)
+                        .thenComparing(TierBenefitDto::getOfflineContext, nullableText))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private TierBenefitDto toTierBenefitDto(Benefit benefit, BenefitCarrierPolicy policy, CarrierTierBenefit tier) {

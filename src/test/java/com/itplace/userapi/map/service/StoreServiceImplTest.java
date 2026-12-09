@@ -118,6 +118,29 @@ class StoreServiceImplTest {
     }
 
     @Test
+    void partnerTierAssemblyKeepsOrderAndDedupWinnerStableAcrossBenefitGroups() {
+        BenefitCacheDto lowerId = new BenefitCacheDto(10L, "혜택 A", List.of(TierBenefitDto.builder()
+                .carrier(Carrier.SKT).grade(Grade.VIP).context("공통 혜택")
+                .onlineContext("낮은 ID 행").build()));
+        BenefitCacheDto higherId = new BenefitCacheDto(20L, "혜택 B", List.of(TierBenefitDto.builder()
+                .carrier(Carrier.SKT).grade(Grade.VIP).context("공통 혜택")
+                .onlineContext("높은 ID 행").build()));
+        BenefitCacheDto nextCarrier = new BenefitCacheDto(30L, "혜택 C", List.of(TierBenefitDto.builder()
+                .carrier(Carrier.KT).grade(Grade.VIP).context("다음 혜택").build()));
+
+        List<TierBenefitDto> cachedOrder = ReflectionTestUtils.invokeMethod(storeService,
+                "toDistinctTierBenefits", List.of(higherId, nextCarrier, lowerId));
+        List<TierBenefitDto> singleQueryOrder = ReflectionTestUtils.invokeMethod(storeService,
+                "toDistinctTierBenefits", List.of(lowerId, nextCarrier, higherId));
+
+        assertThat(cachedOrder).usingRecursiveComparison().isEqualTo(singleQueryOrder);
+        assertThat(cachedOrder).hasSize(2);
+        assertThat(cachedOrder.get(0).getContext()).isEqualTo("공통 혜택");
+        assertThat(cachedOrder.get(0).getBenefitId()).isEqualTo(10L);
+        assertThat(cachedOrder.get(0).getOnlineContext()).isEqualTo("낮은 ID 행");
+    }
+
+    @Test
     void mobileRejectsDistantStoresBeforeLoadingTheirPartnerBenefits() {
         Partner nearPartner = Partner.builder().partnerId(10L).partnerName("GS25").build();
         Partner farPartner = Partner.builder().partnerId(20L).partnerName("CU").build();
@@ -146,7 +169,7 @@ class StoreServiceImplTest {
 
         assertThat(result).extracting(response -> response.getStore().getStoreId()).containsExactly(1L, 2L, 3L);
         assertThat(result.get(0).getTierBenefit()).extracting(TierBenefitDto::getCarrier)
-                .containsExactly(Carrier.LGU, null, Carrier.SKT);
+                .containsExactly(Carrier.SKT, Carrier.LGU, null);
         assertThat(result.get(2).getTierBenefit()).isEmpty();
     }
 

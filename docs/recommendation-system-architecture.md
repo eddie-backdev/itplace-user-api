@@ -1,6 +1,6 @@
 # ITPLACE 추천 시스템 아키텍처
 
-이 문서는 `itplace-user-api`의 현재 코드 기준 추천 시스템 구조를 설명한다. 범위는 사용자-facing 추천 API인 **개인화 추천**과 **질문형 추천**, 그리고 두 흐름이 공유하는 Benefit RAG/Elasticsearch 검색 기반이다.
+이 문서는 `itplace-user-api`의 추천 시스템 구조와 과거 설계 결정을 기록한다. 현재 검색 구현은 Elasticsearch 기본 경로와 PostgreSQL/pgvector 프로필을 함께 지원하며, 2026-11-04 userapi-blue에서는 `prod,postgres`가 관측됐다. 현재 API 계약·설정 상태는 [개발 문서 인덱스](README.md)를 기준으로 하고, 아래 단계별 ES 설명은 작성 당시 근거로 해석한다. 범위는 개인화 추천, 질문형 추천, Benefit RAG다.
 
 ## 1. 시스템 범위
 

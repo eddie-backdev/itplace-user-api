@@ -1243,9 +1243,11 @@ public class StoreServiceImpl implements StoreService {
 
 
     private List<TierBenefitDto> toDistinctTierBenefits(List<BenefitCacheDto> benefits) {
-        Map<String, TierBenefitDto> distinct = benefits.stream()
+        List<TierBenefitDto> orderedTiers = PartnerBenefitCacheService.orderedTierBenefits(benefits.stream()
                 .flatMap(benefit -> benefit.getTierBenefits().stream()
                         .map(tier -> withBenefitId(tier, benefit.getBenefitId())))
+                .toList());
+        Map<String, TierBenefitDto> distinct = orderedTiers.stream()
                 .collect(Collectors.toMap(
                         tier -> String.join("|",
                                 String.valueOf(tier.getCarrier()),
